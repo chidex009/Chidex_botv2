@@ -380,7 +380,7 @@ async function startBot(){
  sock.ev.on("creds.update",saveCreds);
  if(!sock.authState.creds.registered){for(let i=1;;i++){try{await new Promise(r=>setTimeout(r,3000));console.log("\n🔑 PAIRING CODE:",await sock.requestPairingCode(num(CONFIG.BOT_NUMBER)),"\n");break}catch(e){console.log("⚠️ Pairing code failed ("+(e.data||e.message)+"), retry in 60s... no restart panel");await new Promise(r=>setTimeout(r,60000))}}}
  sock.ev.on("connection.update",({connection,lastDisconnect})=>{
-  if(connection==="open"){sock.sendMessage(num(CONFIG.OWNER_NUMBER)+"@s.whatsapp.net",{text:"✅ *chidex connected!*\nPlugins: "+commands.length+"\nMode: "+MODE+"\nSudo: "+SUDO.length}).catch(()=>{});console.log("✅ chidex connected! Plugins:",commands.length,"Mode:",MODE,"Sudo:",SUDO.length)}
+  if(connection==="open"){sock.sendMessage(num(CONFIG.OWNER_NUMBER)+"@s.whatsapp.net",{text:"✅ *chidex connected!*\nPlugins: "+commands.length+"\nMode: "+MODE+"\nPrefix: "+prefixes().join(" ")+"\nSudo: "+SUDO.length}).catch(()=>{});console.log("✅ chidex connected! Plugins:",commands.length,"Mode:",MODE,"Sudo:",SUDO.length)}
   if(connection==="close"){const code=lastDisconnect?.error?.output?.statusCode;if(code!==DisconnectReason.loggedOut)setTimeout(startBot,3000);else console.log("Logged out. Delete session and pair again.")}});
  sock.ev.on("group-participants.update",async({id,participants,action})=>{
   if(!SETTINGS[id]?.welcome)return;
@@ -435,4 +435,5 @@ const rawBody=body.trim();const usedPrefix=prefixes().sort((a,b)=>b.length-a.len
    if(match[1].toLowerCase()!=="ping")await m.react(CONFIG.REACT).catch(()=>{});
    await command.handler(m,m.args);
   }catch(e){console.error(e);await m.send("❌ Error: "+(e.message||e))}})}
-startBot().catch(console.error);
+startBot().catch(console.error);chidex({cmd:"vo|viewonce",type:"utilities"},async m=>{const q=quotedMsg(m);const inner=q?.message?.viewOnceMessageV2?.message||q?.message?.viewOnceMessage?.message||q?.message;const isImg=!!inner?.imageMessage,isVid=!!inner?.videoMessage;if(!q||(!isImg&&!isVid))return m.send("Reply an image/video with *+vo*");const b=await downloadMediaMessage({...q,message:inner},"buffer",{}).catch(()=>null);if(!b)return m.send("❌ Could not download media.");await m.sock.sendMessage(m.chat,isImg?{image:b,viewOnce:true,caption:m.args||""}:{video:b,viewOnce:true,caption:m.args||""},{quoted:m.msg})});
+chidex({cmd:"allvar|allvars",type:"config",owner:true},async m=>{const e=Object.entries(VARS);await m.send(e.length?"⚙️ *All Vars*\n"+e.map(([k,v])=>"• "+k+" = "+(/key|token|secret/.test(k)?String(v).slice(0,4)+"****"+String(v).slice(-4):v)).join("\n"):"No vars set.")});chidex({cmd:"delvar",type:"config",owner:true},async m=>{const k=m.args.trim().toLowerCase();if(!k)return m.send("Example: *+delvar gemini_api_key*");if(!(k in VARS))return m.send("❌ "+k+" no dey vars.");delete VARS[k];save("vars.json",VARS);await m.send("🗑️ Deleted var: "+k)});
