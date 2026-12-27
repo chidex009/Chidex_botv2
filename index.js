@@ -41,7 +41,19 @@ chidex({cmd:"menu|help",type:"help"},async m=>{
  if(fs.existsSync("menu.jpg")&&!wanted){const seen=new Set();let c="\`\`\`┌────═━┈ chidex ┈━═────┐\n ✇ Owner: Merlin\n ✇ User: "+(m.pushName||"User")+"\n ✇ Plugins: "+commands.length+"\n ✇ Uptime: "+uptime()+"\n└───────═━┈┈━═──────┘\`\`\`";for(const[type,list]of Object.entries(types)){const names=[...new Set(list.map(x=>String(x.cmd).split("|")[0]))].filter(n=>!seen.has(n)&&seen.add(n));if(names.length)c+="\n*"+type.toUpperCase()+":* +"+names.join(" +")}console.log("caption length",c.length);await m.sock.sendMessage(m.chat,{image:fs.readFileSync("menu.jpg"),caption:c.slice(0,1024)},{quoted:m.msg})}else await m.send(t+"\n\nTip: Use +menu [category]")});
 chidex({cmd:"list",type:"help"},async m=>m.send(commands.map(c=>"+"+String(c.cmd).split("|")[0]).join("\n")));
 chidex({cmd:"alive|bot",type:"bot"},async m=>m.send("✅ *chidex is alive!*\nMode: *"+MODE+"*\nUptime: "+uptime()));
-chidex({cmd:"uptime|runtime",type:"bot"},async m=>m.send("uptime: "+uptime()));
+chidex({cmd:"uptime|runtime",type:"bot"},async m=>m.send(`\`\`\`╔════════════════════════╗
+╠ 🤖 Chidex RUNTIME Status     ╣
+╠════════════════════════╝
+╠ ⏰ Uptime: ${uptime()}
+╠ 💾 Memory: ${(process.memoryUsage().rss/1048576).toFixed(2)} MB
+╠ 🔄 Process ID: ${process.pid}
+╠ 📅 Time: ${new Date().toLocaleString()}
+╠ 🚀 Node: ${process.version}
+╠ 💻 Platform: ${process.platform}
+╠ 🔗 Repo: https://github.com/chidex009/Chidex_botv2
+╠
+╠ ✨ Bot is running smoothly!
+╚════════════════════════\`\`\``));
 chidex({cmd:"owner",type:"bot"},async m=>m.send("👑 Owner: Merlin\nwa.me/"+CONFIG.OWNER_NUMBER));
 chidex({cmd:"id|jid",type:"user"},async m=>m.send("👤 Sender: "+m.sender+"\n💬 Chat: "+m.chat));
 chidex({cmd:"private",type:"config",owner:true},async m=>{setMode("private");await m.send("🔒 PRIVATE mode.")});
@@ -125,8 +137,8 @@ groupCmd("antilink",async m=>{const s=groupSet(m.chat);s.antilink=m.args.toLower
 groupCmd("events|welcome",async m=>{const s=groupSet(m.chat);s.welcome=m.args.toLowerCase()!=="off";save("settings.json",SETTINGS);await m.send("👋 Welcome: *"+(s.welcome?"ON":"OFF")+"*")});
 groupCmd("warn",async m=>{const t=target(m);if(!t)return m.send("Tag person.");const s=groupSet(m.chat);s.warns||={};s.warns[num(t)]=(s.warns[num(t)]||0)+1;save("settings.json",SETTINGS);await m.send("⚠️ @"+num(t)+" warning "+s.warns[num(t)]+"/3");if(s.warns[num(t)]>=3)await m.sock.groupParticipantsUpdate(m.chat,[t],"remove")});
 chidex({cmd:"ginfo",type:"group",group:true},async m=>{const meta=await m.sock.groupMetadata(m.chat);await m.send("👥 *"+meta.subject+"*\nMembers: "+meta.participants.length)});
-chidex({cmd:"join",type:"group",owner:true},async m=>{await m.sock.groupAcceptInvite(m.args.split("/").pop());await m.send("✅ Joined.")});
-chidex({cmd:"leave",type:"group",group:true,owner:true},async m=>{await m.send("👋 Bye.");await m.sock.groupLeave(m.chat)});
+chidex({cmd:"join",type:"group",owner:true},async m=>{if(!(m.msg.key.fromMe||num(m.sender)===num(CONFIG.OWNER_NUMBER)))return m.send("⛔ Owner alone fit use this command, sudo no reach.");await m.sock.groupAcceptInvite(m.args.split("/").pop());await m.send("✅ Joined.")});
+chidex({cmd:"leave",type:"group",group:true,owner:true},async m=>{if(!(m.msg.key.fromMe||num(m.sender)===num(CONFIG.OWNER_NUMBER)))return m.send("⛔ Owner alone fit use this command, sudo no reach.");await m.send("👋 Bye.");await m.sock.groupLeave(m.chat)});
 chidex({cmd:"delete|del",type:"group",group:true,admin:true},async m=>{const q=m.msg.message?.extendedTextMessage?.contextInfo;if(!q?.stanzaId)return m.send("Reply message with *+delete*");await m.sock.sendMessage(m.chat,{delete:{remoteJid:m.chat,fromMe:false,id:q.stanzaId,participant:q.participant}})});
 function safePath(name){
  const clean=String(name||"").replace(/\\/g,"/").replace(/^\/+/,"");
@@ -156,6 +168,23 @@ function listFiles(dir=__dirname,base="",depth=0,out=[]){
  return out}
 async function getSource(src){
  if(/^https?:\/\//i.test(src)){
+  const gh=src.match(/github\.com\/([^/]+)\/([^/#?]+?)(?:\.git)?(?:\/(blob|tree)\/([^/]+)\/(.+?))?(?:[?#].*)?$/i);
+  if(gh&&gh[3]==="blob")src="https://raw.githubusercontent.com/"+gh[1]+"/"+gh[2]+"/"+gh[4]+"/"+gh[5];
+  else if(gh){
+   const api="https://api.github.com/repos/"+gh[1]+"/"+gh[2]+"/git/trees/HEAD?recursive=1";
+   const r=await fetch(api,{headers:{"user-agent":"Mozilla/5.0",accept:"application/vnd.github+json"}});
+   if(!r.ok)throw new Error("GitHub error "+r.status+" (repo private or no exist?)");
+   const tree=(await r.json()).tree||[];
+   const files=tree.filter(x=>x.type==="blob");
+   const score=f=>/package\.json$/i.test(f)?0:/readme/i.test(f)?1:/(^|\/)(index|main|bot|app)\.js$/i.test(f)?2:/\.js$/i.test(f)?3:/\.(json|md|txt)$/i.test(f)?4:9;
+   const pick=files.filter(x=>score(x.path)<9&&(x.size||0)<200000&&!/node_modules|package-lock/i.test(x.path)).sort((a,b)=>score(a.path)-score(b.path)).slice(0,12);
+   let out="REPO: "+gh[1]+"/"+gh[2]+"\nFILES ("+files.length+"):\n"+files.slice(0,200).map(x=>x.path).join("\n")+"\n";
+   for(const f of pick){
+    try{const rr=await fetch("https://raw.githubusercontent.com/"+gh[1]+"/"+gh[2]+"/HEAD/"+f.path.split("/").map(encodeURIComponent).join("/"));
+    if(rr.ok)out+="\n\n===== FILE: "+f.path+" =====\n"+(await rr.text()).slice(0,8000)}catch{}}
+   return out.slice(0,70000)}
+  const gl=src.match(/gitlab\.com\/(.+?)\/-\/blob\/(.+)$/i);
+  if(gl)src="https://gitlab.com/"+gl[1]+"/-/raw/"+gl[2];
   const r=await fetch(src,{headers:{"user-agent":"Mozilla/5.0"}});
   if(!r.ok)throw new Error("Link error "+r.status);
   return await r.text()}
@@ -179,7 +208,39 @@ async function handleMerlin(m,prompt){if(/^(hi|hello|hey|yo)[!. ]*$/i.test(promp
  const low=prompt.toLowerCase();
  if(/^(list|show) files?$/.test(low))
   return m.send("📁 Panel files:\n"+listFiles().map(f=>"• "+f).join("\n").slice(0,3500));
- let match=prompt.match(/^read\s+(\S+)(?:\s+(\d+))?$/i);
+ let match;
+ match=prompt.match(/^(export|send|download)(\s+file)?\s+(https?:\/\/\S+)$/i);
+ if(match){
+  const url=match[3];
+  const gh=url.match(/github\.com\/([^/]+)\/([^/#?]+?)(?:\.git)?(?:\/blob\/([^/]+)\/(.+?))?(?:[?#].*)?$/i);
+  let dl=url,name=url.split("/").pop().split("?")[0]||"download";
+  if(gh&&gh[3]){dl="https://raw.githubusercontent.com/"+gh[1]+"/"+gh[2]+"/"+gh[3]+"/"+gh[4];name=gh[4].split("/").pop()}
+  else if(gh){dl="https://codeload.github.com/"+gh[1]+"/"+gh[2]+"/zip/HEAD";name=gh[2]+".zip"}
+  await m.send("🧙 Downloading from GitHub: "+name+" ...");
+  const r=await fetch(dl,{headers:{"user-agent":"Mozilla/5.0"}});
+  if(!r.ok)return m.send("❌ GitHub error "+r.status+" (repo private or link wrong?)");
+  const buf=Buffer.from(await r.arrayBuffer());
+  if(buf.length>52428800)return m.send("❌ Too big: "+(buf.length/1048576).toFixed(1)+" MB");
+  await m.sock.sendMessage(m.chat,{document:buf,fileName:name,mimetype:"application/octet-stream",caption:"📤 From GitHub: "+name+" ("+(buf.length/1048576).toFixed(2)+" MB)"},{quoted:m.msg});
+  return}
+ match=prompt.match(/^(export|send|download)(\s+file)?\s+(\S+)$/i);
+ if(match&&!/^(all|bot|plugins?)$/i.test(match[3])){
+  const{clean,full}=safePath(match[3]);
+  if(!fs.existsSync(full)||fs.statSync(full).isDirectory())return m.send("❌ File no dey: "+clean);
+  const buf=fs.readFileSync(full);
+  if(buf.length>10485760)return m.send("❌ "+clean+" too big: "+(buf.length/1048576).toFixed(1)+" MB");
+  await m.sock.sendMessage(m.chat,{document:buf,fileName:path.basename(clean),mimetype:"application/octet-stream",caption:"📤 Export: "+clean+" ("+buf.length+" chars)"},{quoted:m.msg});
+  return}
+ match=prompt.match(/^export\s+(all|bot|plugins?)$/i);
+ if(match){
+  await m.send("🧙 Packing export...");
+  const out="/tmp/chidex-export.tar.gz";
+  const args=match[1]==="plugins"||match[1]==="plugin"?["-czf",out,"plugins"]:["-czf",out,"--exclude=session","--exclude=node_modules","--exclude=tmp","--exclude=songs","--exclude=*.bak","--exclude=bot-sent.json","."];
+  await new Promise((res,rej)=>execFile("tar",args,{cwd:__dirname},e=>e?rej(e):res()));
+  const buf=fs.readFileSync(out);
+  await m.sock.sendMessage(m.chat,{document:buf,fileName:"chidex-export.tar.gz",mimetype:"application/gzip",caption:"📤 Export ready ("+(buf.length/1048576).toFixed(2)+" MB). Session no inside."},{quoted:m.msg});
+  return}
+ match=prompt.match(/^read\s+(\S+)(?:\s+(\d+))?$/i);
  if(match){
   const{clean,full}=safePath(match[1]),content=fs.readFileSync(full,"utf8");
   const part=Math.max(1,parseInt(match[2]||"1")),start=(part-1)*3000;
@@ -266,6 +327,22 @@ const fileMatch=prompt.match(/([\w./-]+\.(?:js|json|txt|md|html))\b/i);
   const content=await aiText("Edit this file exactly as owner instructed. Return ONLY complete updated file, no markdown/explanation. Keep existing working code unless instruction says remove/replace.\nFILE: "+clean+"\nINSTRUCTION: "+prompt+"\nCURRENT:\n"+old);
   await m.sock.sendMessage(m.chat,{text:"🧙 Done, saving...",edit:sent.key}).catch(()=>{});
   return queueEdit(m,clean,full,content,old)}
+ const nl=prompt.trim().toLowerCase().replace(/^please\s+/,"").replace(/\s+please$/,"");
+ const intents=[
+  [/^(lock|mute|close)(\s+(the|this))?(\s+group)?(\s+now)?$/,"lock",""],
+  [/^(unlock|unmute|open)(\s+(the|this))?(\s+group)?(\s+now)?$/,"unlock",""],
+  [/^tag\s+(everyone|everybody|all)(\s+.*)?$/,"tagall",""],
+  [/^(ping|menu|alive|uptime|owner|list|help)$/,"$1",""],
+  [/^(kick|remove|promote|demote|add)\s+(.+)$/,"$1","$2"],
+  [/^(run|do|execute)\s+\+?(\S+)(?:\s+([\s\S]+))?$/,"$2","$3"]];
+ for(const[re,name,arg]of intents){
+  const mm=nl.match(re);if(!mm)continue;
+  const cmdName=name.replace("$1",mm[1]||"").replace("$2",mm[2]||"");
+  const cmd=findCommand(cmdName);if(!cmd)continue;
+  if(["lock","unlock","tagall","kick","promote","demote","add"].includes(cmdName)&&!m.isGroup)return m.send("👥 That one na group work boss, run am inside group.");
+  m.args=(arg.replace("$2",mm[2]||"").replace("$3",mm[3]||"")).trim();
+  await m.send("🧙 On it boss: +"+cmdName+(m.args?" "+m.args:""));
+  return cmd.handler(m,m.args)}
  const first=prompt.trim().split(/\s+/)[0].toLowerCase(),existing=findCommand(first);
  if(existing){m.args=prompt.trim().slice(first.length).trim();return existing.handler(m,m.args)}
  if(prompt.includes("[TAGGED")&&!/\b(create|make|build|add|edit|fix|replicate|plugin|command)\b/i.test(prompt.split("[TAGGED")[0]))return askAI(m,prompt);

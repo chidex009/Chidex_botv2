@@ -12,3 +12,5 @@ sudo.json
 bot-sent.json
 mode.json
 settings.json
+
+*.bak*

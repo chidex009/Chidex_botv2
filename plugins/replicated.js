@@ -15,6 +15,6 @@ module.exports = (chidex, helpers) => {
             `${seconds} second${seconds > 1 ? 's' : ''}`
         ].filter(Boolean).join(' ');
         
-        await reply(`Bot is running for: ${timeFormatted}`);
+        await reply(`Uptime: ${timeFormatted}`);
     });
 };
