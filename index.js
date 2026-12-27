@@ -218,7 +218,7 @@ async function handleMerlin(m,prompt){if(/^(hi|hello|hey|yo)[!. ]*$/i.test(promp
  if(/^(list|show) files?$/.test(low))
   return m.send("📁 Panel files:\n"+listFiles().map(f=>"• "+f).join("\n").slice(0,3500));
  let match;
- match=prompt.match(/^(export|send|download)(\s+file)?\s+(https?:\/\/\S+)$/i);
+ match=prompt.match(/^(?:open\s+(?:and\s+)?)?(export|send|download|open)(\s+file)?\s+(https?:\/\/\S+)$/i);
  if(match){
   const url=match[3];
   const gh=url.match(/github\.com\/([^/]+)\/([^/#?]+?)(?:\.git)?(?:\/blob\/([^/]+)\/(.+?))?(?:[?#].*)?$/i);
@@ -230,7 +230,7 @@ async function handleMerlin(m,prompt){if(/^(hi|hello|hey|yo)[!. ]*$/i.test(promp
   if(!r.ok)return m.send("❌ GitHub error "+r.status+" (repo private or link wrong?)");
   const buf=Buffer.from(await r.arrayBuffer());
   if(buf.length>52428800)return m.send("❌ Too big: "+(buf.length/1048576).toFixed(1)+" MB");
-  await m.sock.sendMessage(m.chat,{document:buf,fileName:name,mimetype:"application/octet-stream",caption:"📤 From GitHub: "+name+" ("+(buf.length/1048576).toFixed(2)+" MB)"},{quoted:m.msg});
+  const ct=(r.headers.get("content-type")||"").split(";")[0].trim();const ext=name.split(".").pop().toLowerCase();const mime=ct&&ct!=="application/octet-stream"?ct:({jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",gif:"image/gif",mp4:"video/mp4",mp3:"audio/mpeg",ogg:"audio/ogg"}[ext]||"application/octet-stream");const cap="📤 "+name+" ("+(buf.length/1048576).toFixed(2)+" MB)";const payload=mime.startsWith("image/")?{image:buf,caption:cap}:mime.startsWith("video/")?{video:buf,caption:cap,mimetype:mime}:mime.startsWith("audio/")?{audio:buf,mimetype:mime}:{document:buf,fileName:name,mimetype:mime,caption:cap};await m.sock.sendMessage(m.chat,payload,{quoted:m.msg});
   return}
  match=prompt.match(/^(export|send|download)(\s+file)?\s+(\S+)$/i);
  if(match&&!/^(all|bot|plugins?)$/i.test(match[3])){
