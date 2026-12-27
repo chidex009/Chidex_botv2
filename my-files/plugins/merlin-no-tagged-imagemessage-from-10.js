@@ -1,0 +1,1 @@
+module.exports=(chidex,helpers)=>{chidex({cmd:"no",type:"plugin",desc:"Respond with No"},async(m)=>{await m.reply("No")})};

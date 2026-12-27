@@ -1,0 +1,1 @@
+module.exports=(chidex,helpers)=>{chidex({cmd:"hello",type:"plugin"},async(m)=>{m.send("Hello boss")})};

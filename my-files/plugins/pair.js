@@ -1,0 +1,50 @@
+const fs=require("fs"),path=require("path"),{spawn,execFile}=require("child_process");
+const file="paired.json";let paired=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,"utf8")):[];
+const procs={};
+function save(){fs.writeFileSync(file,JSON.stringify(paired))}
+function start(num,notify){
+ if(procs[num])return;
+ const child=spawn("node",["index.js"],{cwd:process.cwd(),env:{...process.env,BOT_NUMBER:num,OWNER_NUMBER:num,SESSION_DIR:"sessions/"+num,CHILD:"1"}});
+ procs[num]=child;let sent=false;
+ child.stdout.on("data",d=>{const t=d.toString();console.log("["+num+"]",t.trim());
+  const code=t.match(/PAIRING CODE:\s*([A-Z0-9-]{8,})/i);
+  if(code&&notify&&!sent){sent=true;notify("🔑 *Pairing code for "+num+":*\n\n*"+code[1]+"*\n\nWhatsApp → Linked devices → Link a device → Link with phone number instead, enter code.")}
+  if(/connected!/i.test(t)&&notify&&!sent){sent=true;notify("✅ "+num+" don connect, bot dey active for you.")}});
+ child.stderr.on("data",d=>console.log("["+num+" err]",d.toString().trim()));
+ child.on("exit",()=>{delete procs[num];if(paired.includes(num))setTimeout(()=>start(num),5000)});
+}
+if(!process.env.CHILD){paired.forEach(n=>start(n));process.on("exit",()=>Object.values(procs).forEach(c=>c.kill()))}
+module.exports=(chidex,helpers)=>{
+ if(process.env.CHILD)return;
+ chidex({cmd:"pair",type:"bot",desc:"Pair your own bot"},async m=>{
+  const num=(m.args||"").replace(/\D/g,"");
+  if(num.length<10)return m.send("Use: *pair 2348012345678*\nUse your full WhatsApp number with country code.");
+  if(paired.includes(num))return m.send("✅ "+num+" already paired/active.");
+  paired.push(num);save();await m.send("⏳ Creating your bot session...");
+  start(num,t=>m.send(t));
+ });
+ chidex({cmd:"unpair",type:"bot",owner:true},async m=>{
+  const num=(m.args||"").replace(/\D/g,"");paired=paired.filter(x=>x!==num);save();
+  if(procs[num])procs[num].kill();fs.rmSync("sessions/"+num,{recursive:true,force:true});
+  await m.send("🗑️ Unpaired "+num);
+ });
+ chidex({cmd:"updateall",type:"bot",owner:true,desc:"Pull latest code + restart all"},async m=>{
+  const repo=process.env.UPDATE_REPO||"chidex009/Chidex_botv2";
+  if(repo){
+   await m.send("⬇️ Pulling latest code from "+repo+" ...");
+   try{
+    const headers={"user-agent":"Mozilla/5.0"};
+    if(process.env.UPDATE_TOKEN)headers.authorization="Bearer "+process.env.UPDATE_TOKEN;
+    const r=await fetch("https://codeload.github.com/"+repo+"/zip/HEAD",{headers});
+    if(!r.ok)throw new Error("GitHub error "+r.status);
+    fs.writeFileSync("/tmp/chidex-update.zip",Buffer.from(await r.arrayBuffer()));
+    const py="import zipfile,os,shutil\nz=zipfile.ZipFile('/tmp/chidex-update.zip');z.extractall('/tmp/chidex-update')\nroot='/tmp/chidex-update/'+os.listdir('/tmp/chidex-update')[0]\nskip={'session','sessions','node_modules','tmp','songs','paired.json','vars.json','bot-sent.json','config.json','settings.json','sudo.json','.env','menu.jpg'}\nfor dp,dn,fn in os.walk(root):\n dn[:]=[d for d in dn if d not in skip]\n for f in fn:\n  if f in skip or f.endswith('.bak'):continue\n  src=os.path.join(dp,f);dst=os.path.join(os.getcwd(),os.path.relpath(src,root))\n  os.makedirs(os.path.dirname(dst),exist_ok=True);shutil.copy2(src,dst)\nprint('copied')";
+    await new Promise((res,rej)=>execFile("python3",["-c",py],e=>e?rej(e):res()));
+    await m.send("✅ Code updated. Restarting...");
+   }catch(e){return m.send("❌ Update failed, old code still dey run.\n"+e.message)}
+  }else await m.send("♻️ No UPDATE_REPO set, just restarting main + "+paired.length+" paired bot(s)...");
+  Object.values(procs).forEach(c=>c.kill());
+  setTimeout(()=>process.exit(0),1500);
+ });
+ chidex({cmd:"listpair",type:"bot",owner:true},async m=>m.send(paired.length?"🔗 Paired users:\n"+paired.map(x=>"• "+x).join("\n"):"No paired users yet."));
+};

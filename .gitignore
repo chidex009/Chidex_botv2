@@ -17,3 +17,14 @@ settings.json
 
 .ssh/
 vars.json
+node_modules/
+session/
+sessions/
+vv-store/
+tmp/
+.cache/
+.npm/
+paired.json
+sudo.json
+*.bak
+*.bak-*
