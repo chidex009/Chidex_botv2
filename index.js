@@ -26,11 +26,10 @@ function target(m){const q=m.msg.message?.extendedTextMessage?.contextInfo;if(q?
 const TMP=path.join(__dirname,"tmp");if(!fs.existsSync(TMP))fs.mkdirSync(TMP);
 async function downloadMedia(m,url,audio=false){
  if(!url)return m.send(audio?"Example: *,play Asake Lonely At The Top*":"Send link join am.");
- if(!/^https?:\/\//i.test(url)){if(!audio)return m.send("Send link join am.");url="ytsearch1:"+url}
+ if(!/^https?:\/\//i.test(url)){if(!audio)return m.send("Send link join am.");url="scsearch10:"+url}
  await m.send(audio?"🎵 Downloading audio...":"⏳ Downloading...");
- if(audio){try{let vid=url;if(vid.startsWith("ytsearch1:")){vid=await new Promise((res,rej)=>execFile("./yt-dlp",["--flat-playlist","--print","%(id)s",url],(e,o)=>o.trim()?res(o.trim().split(/\s/)[0]):rej(new Error("Song no found"))));vid="https://www.youtube.com/watch?v="+vid}const j=await getJson("https://apis.davidcyriltech.my.id/download/ytmp3?url="+encodeURIComponent(vid));const dl=j.result&&j.result.download_url;if(!dl)throw new Error("API no give link, try again");const title=((j.result.title)||"chidex").replace(/[^\w -]/g,"").slice(0,60);const r=await fetch(dl);if(!r.ok)throw new Error("File download fail "+r.status);const buffer=Buffer.from(await r.arrayBuffer());if(buffer.length<10000)throw new Error("File too small, try again");fs.mkdirSync("songs",{recursive:true});fs.writeFileSync("songs/"+title+".mp3",buffer);await m.sock.sendMessage(m.chat,{audio:buffer,mimetype:"audio/mpeg",fileName:title+".mp3"},{quoted:m.msg});return}catch(e){return m.send("❌ Download failed.\n"+e.message)}}
  const id=Date.now()+Math.floor(Math.random()*9999),out=path.join(TMP,id+".%(ext)s");
- const args=audio?["-i","-x","--audio-format","mp3","--no-playlist","-o",out,url]:["-f","best[ext=mp4]/best","--no-playlist","--max-filesize","90M","-o",out,url];
+ const args=audio?["-i","--max-downloads","1","-x","--audio-format","mp3","-o",out,url]:["-f","best[ext=mp4]/best","--no-playlist","--max-filesize","90M","-o",out,url];
  if(fs.existsSync("cookies.txt"))args.splice(args.length-1,0,"--cookies","cookies.txt");
  try{await new Promise((res,rej)=>execFile("./yt-dlp",args,{maxBuffer:20971520},(e,o,err)=>fs.readdirSync(TMP).some(x=>x.startsWith(id+"."))?res(o):e?rej(new Error((err||e.message||"").slice(-400))):res(o)));
  const f=fs.readdirSync(TMP).find(x=>x.startsWith(id+"."));if(!f)throw new Error("File no show.");
