@@ -370,7 +370,7 @@ async function startBot(){
  const{state,saveCreds}=await useMultiFileAuthState(process.env.SESSION_DIR||"session");
  const sock=makeWASocket({auth:state,logger:pino({level:"silent"}),printQRInTerminal:false,browser:["Chidex Bot","Chrome","2.0.0"]});const _send=sock.sendMessage.bind(sock);sock.sendMessage=async(...a)=>{const r=await _send(...a);if(r?.key?.id){botSent.add(r.key.id);fs.writeFileSync("bot-sent.json",JSON.stringify([...botSent].slice(-500)))}return r};
  sock.ev.on("creds.update",saveCreds);
- if(!sock.authState.creds.registered){await new Promise(r=>setTimeout(r,3000));console.log("\n🔑 PAIRING CODE:",await sock.requestPairingCode(num(CONFIG.BOT_NUMBER)),"\n")}
+ if(!sock.authState.creds.registered){for(let i=1;;i++){try{await new Promise(r=>setTimeout(r,3000));console.log("\n🔑 PAIRING CODE:",await sock.requestPairingCode(num(CONFIG.BOT_NUMBER)),"\n");break}catch(e){console.log("⚠️ Pairing code failed ("+(e.data||e.message)+"), retry in 60s... no restart panel");await new Promise(r=>setTimeout(r,60000))}}}
  sock.ev.on("connection.update",({connection,lastDisconnect})=>{
   if(connection==="open"){sock.sendMessage(num(CONFIG.OWNER_NUMBER)+"@s.whatsapp.net",{text:"✅ *chidex connected!*\nPlugins: "+commands.length+"\nMode: "+MODE+"\nSudo: "+SUDO.length}).catch(()=>{});console.log("✅ chidex connected! Plugins:",commands.length,"Mode:",MODE,"Sudo:",SUDO.length)}
   if(connection==="close"){const code=lastDisconnect?.error?.output?.statusCode;if(code!==DisconnectReason.loggedOut)setTimeout(startBot,3000);else console.log("Logged out. Delete session and pair again.")}});
