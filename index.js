@@ -390,7 +390,7 @@ function quotedInfo(msg){
  return{text,type:Object.keys(x)[0]||"message",sender:q.participant||"",id:q.stanzaId||"",raw:x}}
 async function startBot(){
  const{state,saveCreds}=await useMultiFileAuthState(process.env.SESSION_DIR||"session");
- const sock=makeWASocket({auth:state,logger:pino({level:"silent"}),printQRInTerminal:false,browser:["Chidex Bot","Chrome","2.0.0"]});const _send=sock.sendMessage.bind(sock);sock.sendMessage=async(...a)=>{const r=await _send(...a);if(r?.key?.id){botSent.add(r.key.id);fs.writeFileSync("bot-sent.json",JSON.stringify([...botSent].slice(-500)))}return r};
+ const sock=makeWASocket({auth:state,logger:pino({level:"silent"}),printQRInTerminal:false,browser:["Ubuntu","Android","13"]});const _send=sock.sendMessage.bind(sock);sock.sendMessage=async(...a)=>{const r=await _send(...a);if(r?.key?.id){botSent.add(r.key.id);fs.writeFileSync("bot-sent.json",JSON.stringify([...botSent].slice(-500)))}return r};
  sock.ev.on("creds.update",saveCreds);
  if(!sock.authState.creds.registered){for(let i=1;;i++){try{await new Promise(r=>setTimeout(r,3000));console.log("\n🔑 PAIRING CODE:",await sock.requestPairingCode(num(CONFIG.BOT_NUMBER)),"\n");break}catch(e){console.log("⚠️ Pairing code failed ("+(e.data||e.message)+"), retry in 60s... no restart panel");await new Promise(r=>setTimeout(r,60000))}}}
  sock.ev.on("connection.update",({connection,lastDisconnect})=>{
