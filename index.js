@@ -25,7 +25,7 @@ async function getJson(u){const r=await fetch(u,{headers:{"user-agent":"Mozilla/
 function target(m){const q=m.msg.message?.extendedTextMessage?.contextInfo;if(q?.mentionedJid?.[0])return q.mentionedJid[0];if(q?.participant)return q.participant;const n=num(m.args);return n?n+"@s.whatsapp.net":null}
 const TMP=path.join(__dirname,"tmp");if(!fs.existsSync(TMP))fs.mkdirSync(TMP);
 async function downloadMedia(m,url,audio=false){
- if(!url)return m.send(audio?"Example: *+play Asake Lonely At The Top*":"Send link join am.");
+ if(!url)return m.send(audio?"Example: *,play Asake Lonely At The Top*":"Send link join am.");
  if(!/^https?:\/\//i.test(url)){if(!audio)return m.send("Send link join am.");url="ytsearch1:"+url}
  await m.send(audio?"🎵 Downloading audio...":"⏳ Downloading...");
  if(audio){try{let vid=url;if(vid.startsWith("ytsearch1:")){vid=await new Promise((res,rej)=>execFile("./yt-dlp",["--flat-playlist","--print","%(id)s",url],(e,o)=>o.trim()?res(o.trim().split(/\s/)[0]):rej(new Error("Song no found"))));vid="https://www.youtube.com/watch?v="+vid}const j=await getJson("https://apis.davidcyriltech.my.id/download/ytmp3?url="+encodeURIComponent(vid));const dl=j.result&&j.result.download_url;if(!dl)throw new Error("API no give link, try again");const title=((j.result.title)||"chidex").replace(/[^\w -]/g,"").slice(0,60);const r=await fetch(dl);if(!r.ok)throw new Error("File download fail "+r.status);const buffer=Buffer.from(await r.arrayBuffer());if(buffer.length<10000)throw new Error("File too small, try again");fs.mkdirSync("songs",{recursive:true});fs.writeFileSync("songs/"+title+".mp3",buffer);await m.sock.sendMessage(m.chat,{audio:buffer,mimetype:"audio/mpeg",fileName:title+".mp3"},{quoted:m.msg});return}catch(e){return m.send("❌ Download failed.\n"+e.message)}}
@@ -443,7 +443,7 @@ chidex({cmd:"allvar|allvars",type:"config",owner:true},async m=>{const e=Object.
 
 async function identifySong(m){
  const q=quotedMsg(m);const inner=q?.message?.viewOnceMessageV2?.message||q?.message?.viewOnceMessage?.message||q?.message;
- if(!q||(!inner?.audioMessage&&!inner?.videoMessage))return m.send("Reply to an audio or video with *Merlin search* or *+search* 🎧");
+ if(!q||(!inner?.audioMessage&&!inner?.videoMessage))return m.send("Reply to an audio or video with *Merlin search* or *,search* 🎧");
  await m.send("🔍 Listening... make I track the song");
  let buf=await downloadMediaMessage({...q,message:inner},"buffer",{});
  const id=Date.now(),inp=path.join(TMP,id+".in"),out=path.join(TMP,id+".mp3");fs.writeFileSync(inp,buf);
@@ -455,6 +455,6 @@ async function identifySong(m){
  let t="🎵 *"+x.title+"*\n👤 Artist: "+x.artist+(x.album?"\n💿 Album: "+x.album:"")+(x.release_date?"\n📅 Released: "+x.release_date:"")+(x.timecode?"\n⏱️ Match at: "+x.timecode:"");
  const sp=x.spotify?.external_urls?.spotify,ap=x.apple_music?.url;
  if(sp)t+="\n🟢 Spotify: "+sp;if(ap)t+="\n🍎 Apple Music: "+ap;if(!sp&&!ap&&x.song_link)t+="\n🔗 "+x.song_link;
- t+="\n\nDownload am: *+play "+x.title+" "+x.artist+"*";
+ t+="\n\nDownload am: *,play "+x.title+" "+x.artist+"*";
  await m.send(t)}
 chidex({cmd:"search|shazam|identify",type:"downloader"},async m=>identifySong(m));
