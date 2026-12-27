@@ -83,9 +83,9 @@ async function waifuPic(m,k){const d=await getJson("https://nekos.best/api/v2/"+
 chidex({cmd:"waifu",type:"anime"},async m=>waifuPic(m,"waifu"));
 chidex({cmd:"neko",type:"fun"},async m=>waifuPic(m,"neko"));
 chidex({cmd:"animequote",type:"anime"},async m=>{const d=await getJson("https://animechan.io/api/v1/quotes/random");await m.send("“"+d.data.content+"”\n\n— "+d.data.character.name+" ("+d.data.anime.name+")")});
-const ACT={slap:"slapped",hug:"hugged",kiss:"kissed",pat:"patted",cuddle:"cuddled",tickle:"tickled",feed:"fed",bonk:"bonked",bite:"bit",kick:"kicked",poke:"poked",wave:"waved at",highfive:"high-fived",handhold:"held hands with",glomp:"glomped",lick:"licked",bully:"bullied",yeet:"yeeted",smug:"smugged at",cry:"cried for",blush:"blushed at",smile:"smiled at",happy:"is happy with",wink:"winked at",dance:"danced with",cringe:"cringed at",awoo:"awooed at",nom:"nommed",kill:"killed",spank:"spanked"};
+const ACT={slap:"slapped",hug:"hugged",kiss:"kissed",pat:"patted",cuddle:"cuddled",tickle:"tickled",feed:"fed",bonk:"bonked",bite:"bit",kicl:"kicked",poke:"poked",wave:"waved at",highfive:"high-fived",handhold:"held hands with",glomp:"glomped",lick:"licked",bully:"bullied",yeet:"yeeted",smug:"smugged at",cry:"cried for",blush:"blushed at",smile:"smiled at",happy:"is happy with",wink:"winked at",dance:"danced with",cringe:"cringed at",awoo:"awooed at",nom:"nommed",kill:"killed",spank:"spanked"};
 for(const act of Object.keys(ACT))chidex({cmd:act,type:"fun"},async m=>{
- const t=target(m);const MAP={bonk:"punch",bully:"baka",glomp:"cuddle",lick:"nom",handhold:"handshake",cringe:"facepalm",awoo:"lurk",kill:"shoot"};
+ const t=target(m);const MAP={kicl:"kick",bonk:"punch",bully:"baka",glomp:"cuddle",lick:"nom",handhold:"handshake",cringe:"facepalm",awoo:"lurk",kill:"shoot"};
  let url=null;if(act==="spank"){try{url=(await getJson("https://nekos.life/api/v2/img/spank")).url}catch{}}else try{const d=await getJson("https://nekos.best/api/v2/"+(MAP[act]||act));url=d.results?.[0]?.url}catch{}
  if(!url)try{const d=await getJson("https://api.otakugifs.xyz/gif?reaction="+act);url=d.url}catch{}
  const text=t?"@"+num(m.sender)+" "+ACT[act]+" @"+num(t)+" 😂":m.pushName+" dey "+act+" everybody 😂";
