@@ -28,3 +28,4 @@ paired.json
 sudo.json
 *.bak
 *.bak-*
+.github_token
