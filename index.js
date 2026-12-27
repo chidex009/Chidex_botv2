@@ -388,6 +388,10 @@ function quotedInfo(msg){
  const x=q.quotedMessage.viewOnceMessageV2?.message||q.quotedMessage.viewOnceMessage?.message||q.quotedMessage;
  const text=x.conversation||x.extendedTextMessage?.text||x.imageMessage?.caption||x.videoMessage?.caption||x.documentMessage?.caption||"";
  return{text,type:Object.keys(x)[0]||"message",sender:q.participant||"",id:q.stanzaId||"",raw:x}}
+
+const MSGSTORE=new Map();
+global.store={loadMessage:async(chat,id)=>MSGSTORE.get(chat+":"+id)||null};
+const cacheMsg=m=>{try{if(m?.key?.remoteJid&&m?.key?.id&&m.message){MSGSTORE.set(m.key.remoteJid+":"+m.key.id,m);if(MSGSTORE.size>1000)MSGSTORE.delete(MSGSTORE.keys().next().value)}}catch{}};
 async function startBot(){
  const{state,saveCreds}=await useMultiFileAuthState(process.env.SESSION_DIR||"session");
  const sock=makeWASocket({auth:state,logger:pino({level:"silent"}),printQRInTerminal:false,browser:["Ubuntu","Android","13"]});const _send=sock.sendMessage.bind(sock);sock.sendMessage=async(...a)=>{const r=await _send(...a);if(r?.key?.id){botSent.add(r.key.id);fs.writeFileSync("bot-sent.json",JSON.stringify([...botSent].slice(-500)))}return r};
@@ -404,7 +408,7 @@ async function startBot(){
    if(update?.messageStubType!==1&&update?.message!==null)continue;
    const s=msgStore.get(key.id);if(!s||!SETTINGS[s.chat]?.antidelete)continue;
    await sock.sendMessage(s.chat,{text:"🕵️ *Anti-delete*\n@"+num(s.sender)+" deleted:\n\n"+s.body}).catch(()=>{})}});
- sock.ev.on("messages.upsert",async({messages,type})=>{
+ sock.ev.on("messages.upsert",async({messages,type})=>{messages.forEach(cacheMsg);
   if(type!=="notify")return;const msg=messages[0];if(!msg?.message)return;
   const chat=msg.key.remoteJid;if(!chat||chat==="status@broadcast")return;
   const sender=msg.key.participant||chat;
