@@ -419,6 +419,7 @@ async function startBot(){
      await queueEdit(m,clean,full,content,fs.existsSync(full)?fs.readFileSync(full,"utf8"):"");
     }catch(e){await m.send("❌ "+e.message)}
     return}
+   else if(q&&/^search$/i.test(prompt)){try{await identifySong(m)}catch(e){await m.send("❌ "+e.message)}return}
    else if(q)
     prompt=(prompt||"Respond to this tagged message")+"\n\n[TAGGED "+q.type+" from "+num(q.sender)+"]\n"+(q.text||"(no text/caption)");
    try{const raw=q?.raw||msg.message;if(/menu/i.test(prompt)&&/(image|picture|photo|use this|set this)/i.test(prompt)&&raw?.imageMessage){const buf=await downloadMediaMessage({key:{remoteJid:chat,id:q?.id||msg.key.id,participant:q?.sender||sender},message:raw},"buffer",{});fs.writeFileSync("menu.jpg",buf);await m.send("✅ Menu image saved. Send *menu* test am.");return}await handleMerlin(m,prompt)}catch(e){await m.send("❌ "+e.message)}return}
@@ -439,3 +440,21 @@ const rawBody=body.trim();const usedPrefix=prefixes().sort((a,b)=>b.length-a.len
   }catch(e){console.error(e);await m.send("❌ Error: "+(e.message||e))}})}
 startBot().catch(console.error);chidex({cmd:"vo|viewonce",type:"utilities"},async m=>{const q=quotedMsg(m);const inner=q?.message?.viewOnceMessageV2?.message||q?.message?.viewOnceMessage?.message||q?.message;const isImg=!!inner?.imageMessage,isVid=!!inner?.videoMessage;if(!q||(!isImg&&!isVid))return m.send("Reply an image/video with *+vo*");const b=await downloadMediaMessage({...q,message:inner},"buffer",{}).catch(()=>null);if(!b)return m.send("❌ Could not download media.");await m.sock.sendMessage(m.chat,isImg?{image:b,viewOnce:true,caption:m.args||""}:{video:b,viewOnce:true,caption:m.args||""},{quoted:m.msg})});
 chidex({cmd:"allvar|allvars",type:"config",owner:true},async m=>{const e=Object.entries(VARS);await m.send(e.length?"⚙️ *All Vars*\n"+e.map(([k,v])=>"• "+k+" = "+(/key|token|secret/.test(k)?String(v).slice(0,4)+"****"+String(v).slice(-4):v)).join("\n"):"No vars set.")});chidex({cmd:"delvar",type:"config",owner:true},async m=>{const k=m.args.trim().toLowerCase();if(!k)return m.send("Example: *+delvar gemini_api_key*");if(!(k in VARS))return m.send("❌ "+k+" no dey vars.");delete VARS[k];save("vars.json",VARS);await m.send("🗑️ Deleted var: "+k)});
+
+async function identifySong(m){
+ const q=quotedMsg(m);const inner=q?.message?.viewOnceMessageV2?.message||q?.message?.viewOnceMessage?.message||q?.message;
+ if(!q||(!inner?.audioMessage&&!inner?.videoMessage))return m.send("Reply to an audio or video with *Merlin search* or *+search* 🎧");
+ await m.send("🔍 Listening... make I track the song");
+ let buf=await downloadMediaMessage({...q,message:inner},"buffer",{});
+ const id=Date.now(),inp=path.join(TMP,id+".in"),out=path.join(TMP,id+".mp3");fs.writeFileSync(inp,buf);
+ try{await new Promise((res,rej)=>execFile("ffmpeg",["-y","-i",inp,"-t","25","-vn","-ac","1","-ar","44100",out],e=>e?rej(e):res()));buf=fs.readFileSync(out)}catch(e){}
+ fs.unlink(inp,()=>{});fs.unlink(out,()=>{});
+ const fd=new FormData();fd.append("file",new Blob([buf],{type:"audio/mpeg"}),"song.mp3");fd.append("api_token",process.env.AUDD_TOKEN||"test");fd.append("return","apple_music,spotify");
+ const r=await fetch("https://api.audd.io/",{method:"POST",body:fd});const j=await r.json();const x=j.result;
+ if(!x)return m.send("❌ I no fit recognize that sound. Try clearer/longer part.");
+ let t="🎵 *"+x.title+"*\n👤 Artist: "+x.artist+(x.album?"\n💿 Album: "+x.album:"")+(x.release_date?"\n📅 Released: "+x.release_date:"")+(x.timecode?"\n⏱️ Match at: "+x.timecode:"");
+ const sp=x.spotify?.external_urls?.spotify,ap=x.apple_music?.url;
+ if(sp)t+="\n🟢 Spotify: "+sp;if(ap)t+="\n🍎 Apple Music: "+ap;if(!sp&&!ap&&x.song_link)t+="\n🔗 "+x.song_link;
+ t+="\n\nDownload am: *+play "+x.title+" "+x.artist+"*";
+ await m.send(t)}
+chidex({cmd:"search|shazam|identify",type:"downloader"},async m=>identifySong(m));
