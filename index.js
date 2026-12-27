@@ -1,6 +1,7 @@
 "use strict";
 const {default:makeWASocket,useMultiFileAuthState,DisconnectReason,downloadMediaMessage}=require("@whiskeysockets/baileys");
 const pino=require("pino"),fs=require("fs"),path=require("path"),{execFile}=require("child_process");
+try{if(!process.env.GITHUB_TOKEN)process.env.GITHUB_TOKEN=fs.readFileSync(path.join(__dirname,'.github_token'),'utf8').trim()}catch{}
 const CONFIG={OWNER_NAME:"Merlin",BOT_NUMBER:process.env.BOT_NUMBER||"2347073456177",OWNER_NUMBER:process.env.OWNER_NUMBER||"2347073456177",VERSION:"v2.0.0",REACT:"⚡"};
 const START=Date.now();
 const load=(f,d)=>{try{return JSON.parse(fs.readFileSync(path.join(__dirname,f),"utf8"))}catch{return d}};
