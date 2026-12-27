@@ -417,7 +417,7 @@ async function startBot(){
    react:e=>sock.sendMessage(chat,{react:{text:e,key:msg.key}})};
   if(botSent.has(msg.key.id))return;msgStore.set(msg.key.id,{chat,sender,body});
   if(msgStore.size>500)msgStore.delete(msgStore.keys().next().value);
-  if(REACTSTICKER.on&&(msg.key.fromMe||num(sender)===num(CONFIG.OWNER_NUMBER))&&!/^[+.!/]/.test(body.trim())&&!/^merlin\b/i.test(body.trim())&&fs.existsSync("react.webp"))await sock.sendMessage(chat,{sticker:fs.readFileSync("react.webp")},{quoted:msg}).catch(e=>console.log("STICKERREACT ERR",e.message));
+  if(REACTSTICKER.on&&(msg.key.fromMe||num(sender)===num(CONFIG.OWNER_NUMBER))&&!/^[+.!/]/.test(body.trim())&&!/^merlin\b/i.test(body.trim())&&fs.existsSync("react.webp"))await sock.sendMessage(chat,{sticker:fs.readFileSync("react.webp"),association:{type:"STICKER_ANNOTATION",parent:msg.key}}).catch(async e=>{console.log("STICKERREACT ERR",e.message);await sock.sendMessage(chat,{sticker:fs.readFileSync("react.webp")}).catch(()=>{})});
   const q0=quotedInfo(msg);const botIds=[CONFIG.BOT_NUMBER,sock.user?.id,sock.user?.lid].map(num);const replyMerlin=q0&&botSent.has(q0.id)&&!/^[+.!/]/.test(body.trim());if(isOwner&&(/^merlin\b/i.test(body.trim())||replyMerlin)){
    let prompt=body.trim().replace(/^merlin[\s,:-]*/i,"").trim();
    const q=quotedInfo(msg);
