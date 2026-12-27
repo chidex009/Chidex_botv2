@@ -27,14 +27,14 @@ module.exports = (chidex, helpers) => {
             memberLabel: {
               label,
               labelTimestamp: Math.floor(Date.now() / 1000),
-              showAdminBadge: Boolean(admin)
+              showAdminBadge: true
             }
           }
         },
         { additionalNodes: [{ tag: 'meta', attrs: { tag_reason: 'user_update', appdata: 'member_tag' } }] }
       );
 
-      await m.reply(`_Member tag set to *${label}*${admin ? '' : " (no admin badge: I'm not an admin here)"}_`);
+      await m.reply(`_Member tag set to *${label}*_`);
     } catch (e) {
       await m.reply('❌ membertag error: ' + e.message);
     }
