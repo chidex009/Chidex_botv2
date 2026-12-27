@@ -90,7 +90,7 @@ for(const act of Object.keys(ACT))chidex({cmd:act,type:"fun"},async m=>{
  if(!url)try{const d=await getJson("https://api.otakugifs.xyz/gif?reaction="+act);url=d.url}catch{}
  const text=t?"@"+num(m.sender)+" "+ACT[act]+" @"+num(t)+" 😂":m.pushName+" dey "+act+" everybody 😂";
  const opt={quoted:m.msg};
- if(url){try{await m.sock.sendMessage(m.chat,{video:await gifVideo(url),mimetype:"video/mp4",gifPlayback:true,caption:text,mentions:[m.sender,t].filter(Boolean)},opt)}catch(e){console.log("FUN GIF ERR",act,e.message);await m.sock.sendMessage(m.chat,{image:{url},caption:text,mentions:[m.sender,t].filter(Boolean)},opt).catch(e=>console.log("FUN IMG ERR",e.message))}}else await m.send(text)});
+ if(url){try{await m.sock.sendMessage(m.chat,{video:await gifVideo(url),mimetype:"video/mp4",caption:text,mentions:[m.sender,t].filter(Boolean)},opt)}catch(e){console.log("FUN GIF ERR",act,e.message);await m.sock.sendMessage(m.chat,{image:{url},caption:text,mentions:[m.sender,t].filter(Boolean)},opt).catch(e=>console.log("FUN IMG ERR",e.message))}}else await m.send(text)});
 chidex({cmd:"joke",type:"fun"},async m=>{const d=await getJson("https://official-joke-api.appspot.com/random_joke");await m.send(d.setup+"\n\n"+d.punchline)});
 chidex({cmd:"wyr",type:"fun"},async m=>m.send(pick(["Would you rather get ₦10m now or ₦100m in 5 years?","Would you rather fly or become invisible?"])));
 for(const[cmd,audio]of[["tiktok|tt",0],["instagram|insta|ig",0],["youtube|yt|ytv",0],["ytmp3|yta|play|mp3",1],["facebook|fb",0],["twitter|x",0],["download|dl|autodl",0]])
