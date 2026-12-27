@@ -1,0 +1,1 @@
+module.exports=(chidex,helpers)=>{chidex({cmd:"faster",type:"plugin",desc:"Speed up work acknowledgement"},async(m)=>{await m.reply("Always ready! Let's get to work 🚀");})};

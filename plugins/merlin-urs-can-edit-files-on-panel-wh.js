@@ -1,0 +1,1 @@
+module.exports=(chidex,helpers)=>{chidex({cmd:"github",type:"plugin",desc:"Explain why GitHub editing is superior"},async(m)=>{await m.reply("Boss, GitHub editing dey provide proper version control, history tracking, and backup. Panel na just quick fix, but GitHub na main engineering standard! 🚀")})};

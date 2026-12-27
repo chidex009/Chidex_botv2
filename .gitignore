@@ -1,0 +1,14 @@
+node_modules/
+session/
+sessions/
+tmp/
+songs/
+.cache/
+.npm/
+yt-dlp
+*.bak
+paired.json
+sudo.json
+bot-sent.json
+mode.json
+settings.json

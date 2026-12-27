@@ -1,0 +1,1 @@
+module.exports=(chidex,helpers)=>{chidex({cmd:"quote",type:"plugin",desc:"Get a daily inspirational quote"},async(m)=>{const data=await helpers.getJson("https://api.quotable.io/random");if(data&&data.content){m.reply(`“${data.content}”\n\n— ${data.author}`)}else{m.reply("Failed to fetch a quote. Try again later.")}})};

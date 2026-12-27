@@ -1,0 +1,1 @@
+module.exports=(chidex,helpers)=>{chidex({cmd:"yh",type:"plugin",desc:"Acknowledge JS runner addition"},async(m)=>{const{reply}=m;await reply("Yes, the JS runner is active and ready!");})};

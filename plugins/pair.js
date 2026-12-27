@@ -1,0 +1,37 @@
+const fs=require("fs"),{spawn}=require("child_process");
+const file="paired.json";let paired=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,"utf8")):[];
+const procs={};
+function save(){fs.writeFileSync(file,JSON.stringify(paired))}
+function start(num,notify){
+ if(procs[num])return;
+ const child=spawn("node",["index.js"],{cwd:process.cwd(),env:{...process.env,BOT_NUMBER:num,OWNER_NUMBER:num,SESSION_DIR:"sessions/"+num,CHILD:"1"}});
+ procs[num]=child;let sent=false;
+ child.stdout.on("data",d=>{const t=d.toString();console.log("["+num+"]",t.trim());
+  const code=t.match(/PAIRING CODE:\s*([A-Z0-9-]{8,})/i);
+  if(code&&notify&&!sent){sent=true;notify("🔑 *Pairing code for "+num+":*\n\n*"+code[1]+"*\n\nWhatsApp → Linked devices → Link a device → Link with phone number instead, enter code.")}
+  if(/connected!/i.test(t)&&notify&&!sent){sent=true;notify("✅ "+num+" don connect, bot dey active for you.")}});
+ child.stderr.on("data",d=>console.log("["+num+" err]",d.toString().trim()));
+ child.on("exit",()=>{delete procs[num];if(paired.includes(num))setTimeout(()=>start(num),5000)});
+}
+if(!process.env.CHILD){paired.forEach(n=>start(n));process.on("exit",()=>Object.values(procs).forEach(c=>c.kill()))}
+module.exports=(chidex,helpers)=>{
+ if(process.env.CHILD)return;
+ chidex({cmd:"pair",type:"bot",desc:"Pair your own bot"},async m=>{
+  const num=(m.args||"").replace(/\D/g,"");
+  if(num.length<10)return m.send("Use: *pair 2348012345678*\nUse your full WhatsApp number with country code.");
+  if(paired.includes(num))return m.send("✅ "+num+" already paired/active.");
+  paired.push(num);save();await m.send("⏳ Creating your bot session...");
+  start(num,t=>m.send(t));
+ });
+ chidex({cmd:"unpair",type:"bot",owner:true},async m=>{
+  const num=(m.args||"").replace(/\D/g,"");paired=paired.filter(x=>x!==num);save();
+  if(procs[num])procs[num].kill();fs.rmSync("sessions/"+num,{recursive:true,force:true});
+  await m.send("🗑️ Unpaired "+num);
+ });
+ chidex({cmd:"updateall",type:"bot",owner:true,desc:"Update main + all paired bots"},async m=>{
+  await m.send("♻️ Updating main bot + "+paired.length+" paired bot(s)... All go reload latest code.");
+  Object.values(procs).forEach(c=>c.kill());
+  setTimeout(()=>process.exit(0),1500);
+ });
+ chidex({cmd:"listpair",type:"bot",owner:true},async m=>m.send(paired.length?"🔗 Paired users:\n"+paired.map(x=>"• "+x).join("\n"):"No paired users yet."));
+};

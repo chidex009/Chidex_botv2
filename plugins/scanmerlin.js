@@ -1,0 +1,1 @@
+module.exports=(chidex,helpers)=>{chidex({cmd:"scanmerlin",type:"plugin"},async(m)=>{const fs=require("fs");const lines=fs.readFileSync(__dirname+"/../index.js","utf8").split("\n");const hits=[];lines.forEach((l,i)=>{if(/merlin/i.test(l))hits.push((i+1)+": "+l.trim().slice(0,150))});await m.reply(hits.slice(0,25).join("\n")||"none")})};

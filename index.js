@@ -1,0 +1,353 @@
+"use strict";
+const {default:makeWASocket,useMultiFileAuthState,DisconnectReason,downloadMediaMessage}=require("@whiskeysockets/baileys");
+const pino=require("pino"),fs=require("fs"),path=require("path"),{execFile}=require("child_process");
+const CONFIG={OWNER_NAME:"Merlin",BOT_NUMBER:process.env.BOT_NUMBER||"2347073456177",OWNER_NUMBER:process.env.OWNER_NUMBER||"2347073456177",VERSION:"v2.0.0",REACT:"⚡"};
+const START=Date.now();
+const load=(f,d)=>{try{return JSON.parse(fs.readFileSync(path.join(__dirname,f),"utf8"))}catch{return d}};
+const save=(f,v)=>fs.writeFileSync(path.join(__dirname,f),JSON.stringify(v,null,2));
+let MODE=load("mode.json",{mode:"public"}).mode||"public";
+let SETTINGS=load("settings.json",{}),ECON=load("economy.json",{}),SUDO=load("sudo.json",[]);
+const saveSudo=()=>save("sudo.json",SUDO),msgStore=new Map();
+const setMode=m=>{MODE=m;save("mode.json",{mode:m})};
+const groupSet=j=>(SETTINGS[j]||={});
+const commands=[];
+function chidex(info,handler){commands.push({...info,handler})}
+const findCommand=n=>[...commands].reverse().find(c=>String(c.cmd).toLowerCase().split("|").includes(n));
+const num=v=>String(v||"").split("@")[0].split(":")[0].replace(/\D/g,"");
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const uptime=()=>{let s=Math.floor((Date.now()-START)/1000),d=Math.floor(s/86400);s%=86400;let h=Math.floor(s/3600);s%=3600;let m=Math.floor(s/60);return d+" day "+h+" hours "+m+" minutes "+(s%60)+" seconds"};
+async function getJson(u){const r=await fetch(u,{headers:{"user-agent":"Mozilla/5.0"}});if(!r.ok)throw new Error("API error "+r.status);return r.json()}
+function target(m){const q=m.msg.message?.extendedTextMessage?.contextInfo;if(q?.mentionedJid?.[0])return q.mentionedJid[0];if(q?.participant)return q.participant;const n=num(m.args);return n?n+"@s.whatsapp.net":null}
+const TMP=path.join(__dirname,"tmp");if(!fs.existsSync(TMP))fs.mkdirSync(TMP);
+async function downloadMedia(m,url,audio=false){
+ if(!url)return m.send(audio?"Example: *+play Asake Lonely At The Top*":"Send link join am.");
+ if(!/^https?:\/\//i.test(url)){if(!audio)return m.send("Send link join am.");url="scsearch5:"+url}
+ await m.send(audio?"🎵 Downloading audio...":"⏳ Downloading...");
+ const id=Date.now()+Math.floor(Math.random()*9999),out=path.join(TMP,id+".%(ext)s");
+ const args=audio?["-i","-x","--audio-format","mp3","--no-playlist","-o",out,url]:["-f","best[ext=mp4]/best","--no-playlist","--max-filesize","90M","-o",out,url];
+ try{await new Promise((res,rej)=>execFile("./yt-dlp",args,{maxBuffer:20971520},(e,o,err)=>fs.readdirSync(TMP).some(x=>x.startsWith(id+"."))?res(o):e?rej(new Error((err||e.message||"").slice(-400))):res(o)));
+ const f=fs.readdirSync(TMP).find(x=>x.startsWith(id+"."));if(!f)throw new Error("File no show.");
+ const full=path.join(TMP,f),buffer=fs.readFileSync(full);
+ await m.sock.sendMessage(m.chat,audio?{audio:buffer,mimetype:"audio/mpeg",fileName:"chidex.mp3"}:{video:buffer,caption:"✅ Downloaded by *chidex*"},{quoted:m.msg});
+ fs.mkdirSync("songs",{recursive:true});fs.copyFileSync(full,"songs/"+f);fs.unlinkSync(full)}catch(e){await m.send(/ENOENT/.test(e.message)?"❌ yt-dlp never install yet.":"❌ Download failed.\n"+e.message)}}
+chidex({cmd:"menu|help",type:"help"},async m=>{
+ const wanted=m.args.toLowerCase(),types={};
+ for(const c of commands)(types[c.type||"misc"]||=[]).push(c);
+ let t="```┌────═━┈ chidex ┈━═────┐\n ✇ ▸ Owner: Merlin\n ✇ ▸ User: "+(m.pushName||"User")+"\n ✇ ▸ Plugins: "+commands.length+"\n ✇ ▸ Uptime: "+uptime()+"\n ✇ ▸ Memory: "+(process.memoryUsage().rss/1048576).toFixed(1)+" MB\n ✇ ▸ Version: v2.0.0\n ✇ ▸ Platform: "+(process.env.P_SERVER_UUID?"pterodactyl(panel)":process.platform)+"\n└───────═━┈┈━═──────┘```";
+ for(const[type,list]of Object.entries(types)){if(wanted&&type!==wanted)continue;
+ t+="\n\n ┏ "+type.toUpperCase()+" ┓\n┍   ─┉─ • ─┉─    ┑";
+ for(const c of list)t+="\n│ +"+String(c.cmd).split("|")[0];
+ t+="\n┕    ─┉─ • ─┉─   ┙"}
+ if(fs.existsSync("menu.jpg")&&!wanted){const seen=new Set();let c="\`\`\`┌────═━┈ chidex ┈━═────┐\n ✇ Owner: Merlin\n ✇ User: "+(m.pushName||"User")+"\n ✇ Plugins: "+commands.length+"\n ✇ Uptime: "+uptime()+"\n└───────═━┈┈━═──────┘\`\`\`";for(const[type,list]of Object.entries(types)){const names=[...new Set(list.map(x=>String(x.cmd).split("|")[0]))].filter(n=>!seen.has(n)&&seen.add(n));if(names.length)c+="\n*"+type.toUpperCase()+":* +"+names.join(" +")}console.log("caption length",c.length);await m.sock.sendMessage(m.chat,{image:fs.readFileSync("menu.jpg"),caption:c.slice(0,1024)},{quoted:m.msg})}else await m.send(t+"\n\nTip: Use +menu [category]")});
+chidex({cmd:"list",type:"help"},async m=>m.send(commands.map(c=>"+"+String(c.cmd).split("|")[0]).join("\n")));
+chidex({cmd:"alive|bot",type:"bot"},async m=>m.send("✅ *chidex is alive!*\nMode: *"+MODE+"*\nUptime: "+uptime()));
+chidex({cmd:"uptime|runtime",type:"bot"},async m=>m.send("uptime: "+uptime()));
+chidex({cmd:"owner",type:"bot"},async m=>m.send("👑 Owner: Merlin\nwa.me/"+CONFIG.OWNER_NUMBER));
+chidex({cmd:"id|jid",type:"user"},async m=>m.send("👤 Sender: "+m.sender+"\n💬 Chat: "+m.chat));
+chidex({cmd:"private",type:"config",owner:true},async m=>{setMode("private");await m.send("🔒 PRIVATE mode.")});
+chidex({cmd:"public",type:"config",owner:true},async m=>{setMode("public");await m.send("🌍 PUBLIC mode.")});
+chidex({cmd:"mode",type:"config",owner:true},async m=>{const v=m.args.toLowerCase();if(v==="private"||v==="public"){setMode(v);return m.send("⚙️ Mode: *"+v.toUpperCase()+"*")}await m.send("⚙️ Current mode: *"+MODE.toUpperCase()+"*")});
+chidex({cmd:"setsudo",type:"config",owner:true},async m=>{const t=target(m);if(!t)return m.send("Tag person: *+setsudo @user*");if(!SUDO.includes(num(t)))SUDO.push(num(t));saveSudo();await m.send("✅ @"+num(t)+" don become sudo.")});
+chidex({cmd:"delsudo",type:"config",owner:true},async m=>{const t=target(m);if(!t)return m.send("Tag person: *+delsudo @user*");SUDO=SUDO.filter(x=>x!==num(t));saveSudo();await m.send("🗑️ @"+num(t)+" sudo removed.")});
+chidex({cmd:"getsudo|listsudo",type:"config",owner:true},async m=>m.send(SUDO.length?"👑 Sudo:\n"+SUDO.map(x=>"• wa.me/"+x).join("\n"):"No sudo yet."));
+chidex({cmd:"antidelete",type:"config",owner:true},async m=>{const s=groupSet(m.chat);s.antidelete=m.args.toLowerCase()!=="off";save("settings.json",SETTINGS);await m.send("🕵️ Anti-delete: *"+(s.antidelete?"ON":"OFF")+"*")});
+async function askAI(m,prompt){
+ if(!prompt)return m.send("Ask question join am.");
+ const sent=await m.send("🤖 Thinking...");
+ try{
+  const answer=(await aiText("You are Merlin, AI assistant inside Chidex WhatsApp bot. The bot owner/creator is Chidex (also called Merlin). If asked who owns/created you or the bot, answer Chidex. Never claim Google, OpenAI, or Meta created/owns this bot. Reply naturally, Nigerian Pidgin if user uses it.\nUser: "+prompt)).slice(0,4000);
+  await m.sock.sendMessage(m.chat,{text:answer,edit:sent.key});
+ }catch(e){
+  await m.sock.sendMessage(m.chat,{text:"❌ "+e.message,edit:sent.key}).catch(()=>m.send("❌ "+e.message))}}
+for(const n of["openai","gpt","gemini","deepseek","llama","chatbot"])chidex({cmd:n,type:"ai"},async m=>askAI(m,m.args));
+async function waifuPic(m,k){const d=await getJson("https://api.waifu.pics/sfw/"+k);await m.sock.sendMessage(m.chat,{image:{url:d.url},caption:"✨ "+k},{quoted:m.msg})}
+chidex({cmd:"waifu",type:"anime"},async m=>waifuPic(m,"waifu"));
+chidex({cmd:"neko",type:"fun"},async m=>waifuPic(m,"neko"));
+chidex({cmd:"animequote",type:"anime"},async m=>{const d=await getJson("https://animechan.io/api/v1/quotes/random");await m.send("“"+d.data.content+"”\n\n— "+d.data.character.name+" ("+d.data.anime.name+")")});
+for(const act of["slap","hug","kiss","pat","cuddle","tickle","smug","feed"])chidex({cmd:act,type:"fun"},async m=>{
+ const t=target(m),d=await getJson("https://api.waifu.pics/sfw/"+act).catch(()=>null);
+ const text=t?"@"+num(m.sender)+" "+act+" @"+num(t):m.pushName+" dey "+act+" everybody";
+ if(d?.url)await m.sock.sendMessage(m.chat,{image:{url:d.url},caption:text,mentions:[m.sender,t].filter(Boolean)},{quoted:m.msg});else await m.send(text)});
+chidex({cmd:"joke",type:"fun"},async m=>{const d=await getJson("https://official-joke-api.appspot.com/random_joke");await m.send(d.setup+"\n\n"+d.punchline)});
+chidex({cmd:"wyr",type:"fun"},async m=>m.send(pick(["Would you rather get ₦10m now or ₦100m in 5 years?","Would you rather fly or become invisible?"])));
+for(const[cmd,audio]of[["tiktok|tt",0],["instagram|insta|ig",0],["youtube|yt|ytv",0],["ytmp3|yta|play|mp3",1],["facebook|fb",0],["twitter|x",0],["download|dl|autodl",0]])
+ chidex({cmd,type:"downloader"},async m=>downloadMedia(m,m.args,!!audio));
+chidex({cmd:"calc",type:"utilities"},async m=>{if(!/^[\d+\-*/().\s%]+$/.test(m.args))return m.send("Example: *+calc 25*4*");await m.send("🧮 "+m.args+" = "+Function('"use strict";return('+m.args+")")())});
+chidex({cmd:"define",type:"utilities"},async m=>{const d=await getJson("https://api.dictionaryapi.dev/api/v2/entries/en/"+encodeURIComponent(m.args));await m.send("📖 *"+d[0].word+"*\n"+d[0].meanings[0].definitions[0].definition)});
+chidex({cmd:"wiki",type:"utilities"},async m=>{const d=await getJson("https://en.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(m.args.replace(/ /g,"_")));await m.send("📚 *"+d.title+"*\n"+d.extract)});
+chidex({cmd:"weather",type:"utilities"},async m=>{
+ const g=await getJson("https://geocoding-api.open-meteo.com/v1/search?name="+encodeURIComponent(m.args||"Abuja")+"&count=1");
+ if(!g.results?.[0])return m.send("City no show.");const p=g.results[0];
+ const w=await getJson("https://api.open-meteo.com/v1/forecast?latitude="+p.latitude+"&longitude="+p.longitude+"&current=temperature_2m,relative_humidity_2m,wind_speed_10m");
+ await m.send("🌦️ *"+p.name+", "+p.country+"*\nTemp: "+w.current.temperature_2m+"°C\nHumidity: "+w.current.relative_humidity_2m+"%\nWind: "+w.current.wind_speed_10m+" km/h")});
+chidex({cmd:"bible",type:"utilities"},async m=>{const d=await getJson("https://bible-api.com/"+encodeURIComponent(m.args||"john 3:16"));await m.send("✝️ *"+d.reference+"*\n"+d.text.trim())});
+chidex({cmd:"ip",type:"utilities"},async m=>{const d=await getJson("http://ip-api.com/json/"+encodeURIComponent(m.args));await m.send("🌐 "+d.query+"\n"+d.city+", "+d.country+"\nISP: "+d.isp)});
+chidex({cmd:"tinyurl",type:"utilities"},async m=>{const r=await fetch("https://tinyurl.com/api-create.php?url="+encodeURIComponent(m.args));await m.send("🔗 "+await r.text())});
+chidex({cmd:"readmore",type:"utilities"},async m=>{const[a,b]=m.args.split("|");await m.send((a||"")+"\u200e".repeat(4001)+(b||""))});
+chidex({cmd:"ss",type:"utilities"},async m=>{if(!/^https?:\/\//.test(m.args))return m.send("Example: *+ss https://google.com*");await m.sock.sendMessage(m.chat,{image:{url:"https://image.thum.io/get/width/1200/wait/12/noanimate/"+m.args},caption:"📸 "+m.args},{quoted:m.msg})});
+const wallet=m=>(ECON[num(m.sender)]||={bal:1000,bank:0,lastDaily:0}),saveEcon=()=>save("economy.json",ECON);
+chidex({cmd:"bal|balance",type:"economy"},async m=>{const w=wallet(m);await m.send("💰 Wallet: ₦"+w.bal+"\n🏦 Bank: ₦"+w.bank)});
+chidex({cmd:"daily",type:"economy"},async m=>{const w=wallet(m);if(Date.now()-w.lastDaily<86400000)return m.send("⏳ Come back tomorrow.");w.lastDaily=Date.now();w.bal+=5000;saveEcon();await m.send("🎁 Daily: ₦5,000")});
+chidex({cmd:"work",type:"economy"},async m=>{const w=wallet(m),e=500+Math.floor(Math.random()*4500);w.bal+=e;saveEcon();await m.send("💼 You earn ₦"+e)});
+chidex({cmd:"dep|deposit",type:"economy"},async m=>{const w=wallet(m),a=m.args==="all"?w.bal:parseInt(m.args);if(!a||a>w.bal)return m.send("Amount no correct.");w.bal-=a;w.bank+=a;saveEcon();await m.send("🏦 Deposited ₦"+a)});
+chidex({cmd:"with|withdraw",type:"economy"},async m=>{const w=wallet(m),a=m.args==="all"?w.bank:parseInt(m.args);if(!a||a>w.bank)return m.send("Amount no correct.");w.bank-=a;w.bal+=a;saveEcon();await m.send("💸 Withdrawn ₦"+a)});
+chidex({cmd:"rob",type:"economy"},async m=>{const t=target(m);if(!t)return m.send("Tag person: *+rob @user*");const me=wallet(m),v=(ECON[num(t)]||={bal:1000,bank:0,lastDaily:0});
+ if(Math.random()<0.5&&v.bal>100){const a=Math.floor(v.bal*Math.random()*0.4);v.bal-=a;me.bal+=a;saveEcon();await m.send("🦹 You rob ₦"+a)}
+ else{const f=Math.min(me.bal,1000);me.bal-=f;saveEcon();await m.send("🚔 Police catch you! Fine ₦"+f)}});
+chidex({cmd:"coinflip|flip",type:"economy"},async m=>m.send("🪙 "+pick(["Heads","Tails"])));
+chidex({cmd:"dice",type:"economy"},async m=>m.send("🎲 "+(1+Math.floor(Math.random()*6))));
+chidex({cmd:"rps",type:"economy"},async m=>m.send("You: "+(m.args||"?")+"\nBot: "+pick(["rock","paper","scissors"])));
+chidex({cmd:"quote",type:"misc"},async m=>{const d=await getJson("https://dummyjson.com/quotes/random");await m.send("“"+d.quote+"”\n— "+d.author)});
+chidex({cmd:"fact",type:"misc"},async m=>{const d=await getJson("https://uselessfacts.jsph.pl/api/v2/facts/random?language=en");await m.send("💡 "+d.text)});
+chidex({cmd:"ebinary",type:"misc"},async m=>m.send([...m.args].map(c=>c.charCodeAt(0).toString(2).padStart(8,"0")).join(" ")));
+chidex({cmd:"dbinary",type:"misc"},async m=>m.send(m.args.split(" ").map(b=>String.fromCharCode(parseInt(b,2))).join("")));
+function quotedMsg(m){const q=m.msg.message?.extendedTextMessage?.contextInfo;if(!q?.quotedMessage)return null;return{key:{remoteJid:m.chat,id:q.stanzaId,participant:q.participant},message:q.quotedMessage}}
+chidex({cmd:"vv",type:"utilities"},async m=>{
+ const q=quotedMsg(m);if(!q)return m.send("Reply view-once with *+vv*");
+ const inner=q.message.viewOnceMessageV2?.message||q.message.viewOnceMessage?.message||q.message;
+ const type=inner.imageMessage?"image":inner.videoMessage?"video":null;
+ if(!type)return m.send("No be view-once image/video.");
+ const buffer=await downloadMediaMessage({key:q.key,message:inner},"buffer",{});
+ await m.sock.sendMessage(m.chat,{[type]:buffer,caption:"👀 View once opened by chidex"},{quoted:m.msg})});
+chidex({cmd:"photo|toimg",type:"converter"},async m=>{const q=quotedMsg(m);if(!q?.message.stickerMessage)return m.send("Reply sticker with *+photo*");const b=await downloadMediaMessage(q,"buffer",{});await m.sock.sendMessage(m.chat,{image:b},{quoted:m.msg})});
+chidex({cmd:"tomp3",type:"converter"},async m=>{const q=quotedMsg(m);if(!q?.message.videoMessage)return m.send("Reply video with *+tomp3*");const b=await downloadMediaMessage(q,"buffer",{});await m.sock.sendMessage(m.chat,{audio:b,mimetype:"audio/mpeg"},{quoted:m.msg})});
+const groupCmd=(cmd,fn)=>chidex({cmd,type:"group",group:true,admin:true},fn);
+groupCmd("tagall|all",async m=>{const meta=await m.sock.groupMetadata(m.chat),j=meta.participants.map(p=>p.id);await m.sock.sendMessage(m.chat,{text:(m.args||"📢 Attention!")+"\n\n"+j.map(x=>"@"+num(x)).join(" "),mentions:j},{quoted:m.msg})});
+groupCmd("mute|lock",async m=>{await m.sock.groupSettingUpdate(m.chat,"announcement");await m.send("🔒 Locked.")});
+groupCmd("unmute|unlock",async m=>{await m.sock.groupSettingUpdate(m.chat,"not_announcement");await m.send("🔓 Unlocked.")});
+groupCmd("invite",async m=>m.send("🔗 https://chat.whatsapp.com/"+await m.sock.groupInviteCode(m.chat)));
+groupCmd("revoke|reset",async m=>{await m.sock.groupRevokeInvite(m.chat);await m.send("♻️ Link reset.")});
+groupCmd("gname",async m=>{await m.sock.groupUpdateSubject(m.chat,m.args);await m.send("✅ Name changed.")});
+groupCmd("gdesc",async m=>{await m.sock.groupUpdateDescription(m.chat,m.args);await m.send("✅ Description changed.")});
+for(const[cmd,action,label]of[["add","add","added"],["kick","remove","removed"],["promote","promote","promoted"],["demote","demote","demoted"]])
+ groupCmd(cmd,async m=>{const t=target(m);if(!t)return m.send("Tag/reply person.");await m.sock.groupParticipantsUpdate(m.chat,[t],action);await m.send("✅ @"+num(t)+" "+label+".")});
+groupCmd("antilink",async m=>{const s=groupSet(m.chat);s.antilink=m.args.toLowerCase()!=="off";save("settings.json",SETTINGS);await m.send("🛡️ Antilink: *"+(s.antilink?"ON":"OFF")+"*")});
+groupCmd("events|welcome",async m=>{const s=groupSet(m.chat);s.welcome=m.args.toLowerCase()!=="off";save("settings.json",SETTINGS);await m.send("👋 Welcome: *"+(s.welcome?"ON":"OFF")+"*")});
+groupCmd("warn",async m=>{const t=target(m);if(!t)return m.send("Tag person.");const s=groupSet(m.chat);s.warns||={};s.warns[num(t)]=(s.warns[num(t)]||0)+1;save("settings.json",SETTINGS);await m.send("⚠️ @"+num(t)+" warning "+s.warns[num(t)]+"/3");if(s.warns[num(t)]>=3)await m.sock.groupParticipantsUpdate(m.chat,[t],"remove")});
+chidex({cmd:"ginfo",type:"group",group:true},async m=>{const meta=await m.sock.groupMetadata(m.chat);await m.send("👥 *"+meta.subject+"*\nMembers: "+meta.participants.length)});
+chidex({cmd:"join",type:"group",owner:true},async m=>{await m.sock.groupAcceptInvite(m.args.split("/").pop());await m.send("✅ Joined.")});
+chidex({cmd:"leave",type:"group",group:true,owner:true},async m=>{await m.send("👋 Bye.");await m.sock.groupLeave(m.chat)});
+chidex({cmd:"delete|del",type:"group",group:true,admin:true},async m=>{const q=m.msg.message?.extendedTextMessage?.contextInfo;if(!q?.stanzaId)return m.send("Reply message with *+delete*");await m.sock.sendMessage(m.chat,{delete:{remoteJid:m.chat,fromMe:false,id:q.stanzaId,participant:q.participant}})});
+function safePath(name){
+ const clean=String(name||"").replace(/\\/g,"/").replace(/^\/+/,"");
+ if(!clean||clean.includes("..")||clean.startsWith("session/")||clean===".env")throw new Error("That file no allowed.");
+ const full=path.resolve(__dirname,clean);
+ if(!full.startsWith(path.resolve(__dirname)))throw new Error("Outside panel folder no allowed.");
+ return{clean,full}}
+async function aiText(prompt){
+ const key=process.env.GOOGLE_API_KEY||"";
+
+  const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",{
+  method:"POST",
+  headers:{"content-type":"application/json","x-goog-api-key":key},
+  body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})});
+ const d=await r.json().catch(()=>({}));
+ if(!r.ok)throw new Error("Gemini error "+r.status+": "+(d.error?.message||"unknown"));
+ const text=d.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("").trim();
+ if(!text)throw new Error("Gemini return empty answer.");
+ return text}
+function listFiles(dir=__dirname,base="",depth=0,out=[]){
+ if(depth>2)return out;
+ for(const f of fs.readdirSync(dir)){
+  if(["session","node_modules","tmp"].includes(f))continue;
+  const rel=base?base+"/"+f:f,full=path.join(dir,f);
+  if(fs.statSync(full).isDirectory())listFiles(full,rel,depth+1,out);
+  else out.push(rel)}
+ return out}
+async function getSource(src){
+ if(/^https?:\/\//i.test(src)){
+  const r=await fetch(src,{headers:{"user-agent":"Mozilla/5.0"}});
+  if(!r.ok)throw new Error("Link error "+r.status);
+  return await r.text()}
+ return fs.readFileSync(safePath(src).full,"utf8")}
+async function queueEdit(m,clean,full,content,old=""){
+ content=String(content);
+ const block=content.match(/```(?:js|javascript|html)?\n([\s\S]*?)```/i);
+ if(block)content=block[1];
+ content=content.trim();
+ if(content.length<20)return m.send("❌ Result too short. Nothing saved.");
+ fs.mkdirSync(path.dirname(full),{recursive:true});
+ if(fs.existsSync(full))fs.writeFileSync(full+".bak",old);
+ fs.writeFileSync(full,content);
+ if(clean.endsWith(".js")){
+  try{await new Promise((res,rej)=>execFile(process.execPath,["--check",full],e=>e?rej(e):res()))}
+  catch(e){
+   if(old)fs.writeFileSync(full,old);else fs.mkdirSync("songs",{recursive:true});fs.copyFileSync(full,"songs/"+f);fs.unlinkSync(full);
+   return m.send("❌ Syntax error, I rollback am.\n"+e.message.slice(0,500))}}
+ return m.send("✅ Merlin don save *"+clean+"* ("+content.length+" chars). Backup: "+clean+".bak\nType *+restart* make e load.")}
+async function handleMerlin(m,prompt){if(/^(hi|hello|hey|yo)[!. ]*$/i.test(prompt.trim()))return m.send("🧙 Yo Merlin, I dey. Wetin we dey build?");
+ const low=prompt.toLowerCase();
+ if(/^(list|show) files?$/.test(low))
+  return m.send("📁 Panel files:\n"+listFiles().map(f=>"• "+f).join("\n").slice(0,3500));
+ let match=prompt.match(/^read\s+(\S+)(?:\s+(\d+))?$/i);
+ if(match){
+  const{clean,full}=safePath(match[1]),content=fs.readFileSync(full,"utf8");
+  const part=Math.max(1,parseInt(match[2]||"1")),start=(part-1)*3000;
+  return m.send("📄 *"+clean+"* part "+part+"/"+Math.ceil(content.length/3000)+"\n\n"+content.slice(start,start+3000))}
+ match=prompt.match(/^search\s+(.+)$/i);
+ if(match){
+  const q=match[1].toLowerCase(),hits=[];
+  for(const f of listFiles()){
+   if(!/\.(js|json|txt|md)$/i.test(f))continue;
+   fs.readFileSync(path.join(__dirname,f),"utf8").split("\n").forEach((line,i)=>{
+    if(line.toLowerCase().includes(q)&&hits.length<20)hits.push(f+":"+(i+1)+" "+line.trim().slice(0,100))})}
+  return m.send(hits.length?"🔎 Results:\n"+hits.join("\n"):"No result.")}
+ match=prompt.match(/^clone\s+(https?:\/\/\S+)\s+(?:to|as)\s+(\S+)$/i);
+ if(match){
+  await m.send("🧙 Downloading...");
+  const content=await getSource(match[1]),{clean,full}=safePath(match[2]);
+  return queueEdit(m,clean,full,content,fs.existsSync(full)?fs.readFileSync(full,"utf8"):"")}
+ match=prompt.match(/^replicate\s+command\s+(\S+)\s+from\s+(\S+)(?:\s*[:\-]\s*([\s\S]+))?$/i);
+ if(match){
+  const name=match[1].toLowerCase().replace(/[^\w-]/g,"");
+  await m.send("🧙 Rebuilding *+"+name+"* for chidex...");
+  const source=(await getSource(match[2])).slice(0,12000);
+  const content=await aiText("Reimplement behavior of '"+name+"' WhatsApp command from source. Do not copy verbatim; write fresh code. Output ONLY CommonJS plugin:\nmodule.exports=(chidex,helpers)=>{chidex({cmd:\""+name+"\",type:\"plugin\"},async(m)=>{})};\nm: args,chat,sender,sock,msg,send,reply,react,isGroup,pushName. helpers: num,pick,getJson,target,downloadMedia,askAI.\nExtra: "+(match[3]||"none")+"\nSOURCE:\n"+source);
+  const{clean,full}=safePath("plugins/"+name+".js");
+  return queueEdit(m,clean,full,content,fs.existsSync(full)?fs.readFileSync(full,"utf8"):"")}
+ match=prompt.match(/^make\s+command\s+(\S+)\s*[:\-]\s*([\s\S]+)$/i);
+ if(match){
+  const name=match[1].toLowerCase().replace(/[^\w-]/g,"");
+  await m.send("🧙 Building *+"+name+"*...");
+  const content=await aiText("Write ONLY CommonJS WhatsApp plugin:\nmodule.exports=(chidex,helpers)=>{chidex({cmd:\""+name+"\",type:\"plugin\"},async(m)=>{})};\nm: args,chat,sender,sock,msg,send,reply,react,isGroup,pushName. helpers: num,pick,getJson,target,downloadMedia,askAI.\nCommand should: "+match[2]);
+  const{clean,full}=safePath("plugins/"+name+".js");
+  return queueEdit(m,clean,full,content,fs.existsSync(full)?fs.readFileSync(full,"utf8"):"")}
+ match=prompt.match(/^scan\s+(\S+)$/i);
+ if(match){
+  await m.send("🧙 Merlin dey scan...");
+  const src=await getSource(match[1]);
+  const cmds=[...src.matchAll(/(?:cmd|command|pattern)\s*[:=]\s*["'`]([^"'`]+)["'`]|case\s+["'`]([^"'`]+)["'`]/gi)].map(x=>(x[1]||x[2]||"").split("|")[0]).filter(Boolean);
+  const imports=[...src.matchAll(/require\(["'`]([^"'`]+)["'`]\)|from\s+["'`]([^"'`]+)["'`]/g)].map(x=>x[1]||x[2]).filter(Boolean);
+  const funcs=[...src.matchAll(/(?:async\s+)?function\s+(\w+)|const\s+(\w+)\s*=\s*(?:async\s*)?\(/g)].map(x=>x[1]||x[2]).filter(Boolean);
+  let summary="";try{summary=await aiText("Summarize what this file/link does in 5 short bullets, main features and risky code. No code.\n\n"+src.slice(0,8000))}catch{}
+  return m.send("🔎 *Scan:* "+match[1]+"\nSize: "+src.length+" chars, "+src.split("\n").length+" lines\n\n📦 Imports: "+([...new Set(imports)].join(", ")||"none")+"\n\n⌨️ Commands ("+new Set(cmds).size+"): "+([...new Set(cmds)].slice(0,60).join(", ")||"none")+"\n\n🧩 Functions: "+([...new Set(funcs)].slice(0,30).join(", ")||"none")+"\n\n"+(summary?"📝 "+summary.slice(0,1500):""))}
+ match=prompt.match(/^replicate\s+all\s+commands\s+from\s+(\S+)(?:\s*[:\-]\s*([\s\S]+))?$/i);
+ if(match){
+  await m.send("🧙 Replicating all commands...");
+  const source=(await getSource(match[1])).slice(0,12000);
+  const content=await aiText("Reimplement WhatsApp commands from source with fresh code, do not copy verbatim. Output ONLY one CommonJS plugin registering every command possible:\nmodule.exports=(chidex,helpers)=>{chidex({cmd:\"name\",type:\"plugin\"},async(m)=>{})};\nm: args,chat,sender,sock,msg,send,reply,react,isGroup,pushName. helpers: num,pick,getJson,target,downloadMedia,askAI. If API/package unavailable, reply clear message instead of crashing. Extra: "+(match[2]||"none")+"\nSOURCE:\n"+source);
+  const{clean,full}=safePath("plugins/replicated.js");
+  return queueEdit(m,clean,full,content,fs.existsSync(full)?fs.readFileSync(full,"utf8"):"")}
+ match=prompt.match(/^replicate\s+site\s+(https?:\/\/\S+)(?:\s+(?:to|as)\s+(\S+))?$/i);
+ if(match){
+  await m.send("🧙 Scanning site, rebuilding...");
+  const html=(await getSource(match[1])).slice(0,12000);
+  const content=await aiText("Recreate similar single-file HTML page, fresh code, inline CSS/JS only. Keep layout/colors/text structure. Output ONLY HTML.\nSOURCE:\n"+html);
+  const{clean,full}=safePath(match[2]||"site.html");
+  return queueEdit(m,clean,full,content,fs.existsSync(full)?fs.readFileSync(full,"utf8"):"")}
+ match=prompt.match(/^replicate\s+(https?:\/\/\S+|\S+\.\w+)(?:\s+(?:to|as)\s+(\S+))?$/i);
+ if(match){
+  await m.send("🧙 Replicating file...");
+  const source=await getSource(match[1]);
+  const dest=match[2]||match[1].split("/").pop().split("?")[0]||"replicated.txt";
+  const{clean,full}=safePath(dest);
+  return queueEdit(m,clean,full,source,fs.existsSync(full)?fs.readFileSync(full,"utf8"):"")}
+ match=prompt.match(/^(edit|create|update|change)\s+(\S+)\s*[:\-]\s*([\s\S]+)$/i);
+ if(match){
+  const{clean,full}=safePath(match[2]);
+  const old=fs.existsSync(full)?fs.readFileSync(full,"utf8"):"";
+  if(old.length>12000)return m.send("⚠️ "+clean+" too big ("+old.length+" chars).");
+  await m.send("🧙 Preparing change for *"+clean+"*...");
+  const content=await aiText("Edit file "+clean+". Instruction: "+match[3]+"\nReturn ONLY complete file, no markdown. Keep working code.\nCURRENT:\n"+old);
+  return queueEdit(m,clean,full,content,old)}
+ 
+// Added by plugin
+if (m.body && /delete (the )?old ping/i.test(m.body)) {
+  await m.send("🗑️ Deleting old ping files...");
+  // Add your delete file logic here
+}
+
+const fileMatch=prompt.match(/([\w./-]+\.(?:js|json|txt|md|html))\b/i);
+ if(fileMatch&&/\b(add|remove|replace|change|fix|update|put|insert|delete|edit|make)\b/i.test(prompt)){
+  const{clean,full}=safePath(fileMatch[1]);
+  const old=fs.existsSync(full)?fs.readFileSync(full,"utf8"):"";
+  if(old.length>12000)return m.send("⚠️ "+clean+" too big ("+old.length+" chars), tell me plugin file instead.");
+  const sent=await m.send("🧙 Merlin dey do am...");
+  const content=await aiText("Edit this file exactly as owner instructed. Return ONLY complete updated file, no markdown/explanation. Keep existing working code unless instruction says remove/replace.\nFILE: "+clean+"\nINSTRUCTION: "+prompt+"\nCURRENT:\n"+old);
+  await m.sock.sendMessage(m.chat,{text:"🧙 Done, saving...",edit:sent.key}).catch(()=>{});
+  return queueEdit(m,clean,full,content,old)}
+ const first=prompt.trim().split(/\s+/)[0].toLowerCase(),existing=findCommand(first);
+ if(existing){m.args=prompt.trim().slice(first.length).trim();return existing.handler(m,m.args)}
+ if(prompt.includes("[TAGGED")&&!/\b(create|make|build|add|edit|fix|replicate|plugin|command)\b/i.test(prompt.split("[TAGGED")[0]))return askAI(m,prompt);
+ if(/^(who|what|why|how|when|where|which|is|are|do|does|can|could|tell|explain)\b/i.test(prompt.trim())||!/\b(make|create|build|add|fix|edit|change|update|remove|delete|replicate|generate|write|implement)\b/i.test(prompt))return askAI(m,prompt);
+ await m.send("🧙 Command received, preparing am for approval...");
+ const slug=prompt.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,30)||"task";
+ const{clean,full}=safePath("plugins/merlin-"+slug+".js");
+ const content=await aiText("Owner instruction is a COMMAND to implement, never a question to discuss. Output ONLY a complete CommonJS plugin, no markdown/explanation:\nmodule.exports=(chidex,helpers)=>{chidex({cmd:\"name\",type:\"plugin\",desc:\"...\"},async(m)=>{})};\nm: args,chat,sender,sock,msg,send,reply,react,isGroup,pushName,isOwner. helpers: num,pick,getJson,target,downloadMedia,askAI. Choose a short cmd name from instruction. If instruction asks for information, make the command reply with that information/action. Do not use external packages.\nINSTRUCTION: "+prompt);
+ return queueEdit(m,clean,full,content,fs.existsSync(full)?fs.readFileSync(full,"utf8"):"")}
+chidex({cmd:"restart",type:"config",owner:true},async m=>{await m.send("♻️ Restarting...");setTimeout(()=>process.exit(0),1000)});
+try{
+ const pdir=path.join(__dirname,"plugins");
+ if(fs.existsSync(pdir))for(const f of fs.readdirSync(pdir).filter(x=>x.endsWith(".js"))){
+  try{require(path.join(pdir,f))(chidex,{num,pick,getJson,target,downloadMedia,askAI});console.log("Plugin loaded:",f)}
+  catch(e){console.log("Plugin error:",f,e.message)}}
+}catch(e){console.log(e)}
+const botSent=new Set(fs.existsSync("bot-sent.json")?JSON.parse(fs.readFileSync("bot-sent.json","utf8")):[]);
+function quotedInfo(msg){
+ const q=msg.message?.extendedTextMessage?.contextInfo;
+ if(!q?.quotedMessage)return null;
+ const x=q.quotedMessage.viewOnceMessageV2?.message||q.quotedMessage.viewOnceMessage?.message||q.quotedMessage;
+ const text=x.conversation||x.extendedTextMessage?.text||x.imageMessage?.caption||x.videoMessage?.caption||x.documentMessage?.caption||"";
+ return{text,type:Object.keys(x)[0]||"message",sender:q.participant||"",id:q.stanzaId||"",raw:x}}
+async function startBot(){
+ const{state,saveCreds}=await useMultiFileAuthState(process.env.SESSION_DIR||"session");
+ const sock=makeWASocket({auth:state,logger:pino({level:"silent"}),printQRInTerminal:false,browser:["Chidex Bot","Chrome","2.0.0"]});const _send=sock.sendMessage.bind(sock);sock.sendMessage=async(...a)=>{const r=await _send(...a);if(r?.key?.id){botSent.add(r.key.id);fs.writeFileSync("bot-sent.json",JSON.stringify([...botSent].slice(-500)))}return r};
+ sock.ev.on("creds.update",saveCreds);
+ if(!sock.authState.creds.registered){await new Promise(r=>setTimeout(r,3000));console.log("\n🔑 PAIRING CODE:",await sock.requestPairingCode(num(CONFIG.BOT_NUMBER)),"\n")}
+ sock.ev.on("connection.update",({connection,lastDisconnect})=>{
+  if(connection==="open"){sock.sendMessage(num(CONFIG.OWNER_NUMBER)+"@s.whatsapp.net",{text:"✅ *chidex connected!*\nPlugins: "+commands.length+"\nMode: "+MODE+"\nSudo: "+SUDO.length}).catch(()=>{});console.log("✅ chidex connected! Plugins:",commands.length,"Mode:",MODE,"Sudo:",SUDO.length)}
+  if(connection==="close"){const code=lastDisconnect?.error?.output?.statusCode;if(code!==DisconnectReason.loggedOut)setTimeout(startBot,3000);else console.log("Logged out. Delete session and pair again.")}});
+ sock.ev.on("group-participants.update",async({id,participants,action})=>{
+  if(!SETTINGS[id]?.welcome)return;
+  for(const p of participants)await sock.sendMessage(id,{text:action==="add"?"👋 Welcome @"+num(p):"👋 @"+num(p)+" don leave.",mentions:[p]}).catch(()=>{})});
+ sock.ev.on("messages.update",async updates=>{
+  for(const{key,update}of updates){
+   if(update?.messageStubType!==1&&update?.message!==null)continue;
+   const s=msgStore.get(key.id);if(!s||!SETTINGS[s.chat]?.antidelete)continue;
+   await sock.sendMessage(s.chat,{text:"🕵️ *Anti-delete*\n@"+num(s.sender)+" deleted:\n\n"+s.body}).catch(()=>{})}});
+ sock.ev.on("messages.upsert",async({messages,type})=>{
+  if(type!=="notify")return;const msg=messages[0];if(!msg?.message)return;
+  const chat=msg.key.remoteJid;if(!chat||chat==="status@broadcast")return;
+  const sender=msg.key.participant||chat;
+  const body=msg.message.conversation||msg.message.extendedTextMessage?.text||msg.message.imageMessage?.caption||msg.message.videoMessage?.caption||"";
+  if(!body)return;
+  const isOwner=msg.key.fromMe||num(sender)===num(CONFIG.OWNER_NUMBER)||SUDO.includes(num(sender));
+  const m={sock,msg,chat,sender,body,isOwner,pushName:msg.pushName||"User",isGroup:chat.endsWith("@g.us"),args:"",
+   send:t=>sock.sendMessage(chat,{text:String(t)},{quoted:msg}),
+   reply:t=>sock.sendMessage(chat,{text:String(t)},{quoted:msg}),
+   react:e=>sock.sendMessage(chat,{react:{text:e,key:msg.key}})};
+  if(botSent.has(msg.key.id))return;msgStore.set(msg.key.id,{chat,sender,body});
+  if(msgStore.size>500)msgStore.delete(msgStore.keys().next().value);
+  const q0=quotedInfo(msg);const botIds=[CONFIG.BOT_NUMBER,sock.user?.id,sock.user?.lid].map(num);const replyMerlin=q0&&botSent.has(q0.id)&&!/^[+.!/]/.test(body.trim());if(isOwner&&(/^merlin\b/i.test(body.trim())||replyMerlin)){
+   let prompt=body.trim().replace(/^merlin[\s,:-]*/i,"").trim();
+   const q=quotedInfo(msg);
+   if(!prompt&&!q)return m.send("Yes boss? Ask me anything. 🧙");
+   if(q&&/^scan this$/i.test(prompt))
+    prompt="Analyze this tagged "+q.type+" message from "+num(q.sender)+". Explain wetin e mean/do, list commands/features/risk if na code:\n\n"+q.text;
+   else if(q&&/^replicate this$/i.test(prompt)){
+    try{
+     await m.send("🧙 Replicating tagged code...");
+     const content=await aiText("Reimplement WhatsApp commands from tagged code with fresh code, do not copy verbatim. Output ONLY CommonJS plugin:\nmodule.exports=(chidex,helpers)=>{chidex({cmd:\"name\",type:\"plugin\"},async(m)=>{})};\nm: args,chat,sender,sock,msg,send,reply,react,isGroup,pushName. helpers: num,pick,getJson,target,downloadMedia,askAI.\nCODE:\n"+q.text.slice(0,12000));
+     const{clean,full}=safePath("plugins/replicated.js");
+     await queueEdit(m,clean,full,content,fs.existsSync(full)?fs.readFileSync(full,"utf8"):"");
+    }catch(e){await m.send("❌ "+e.message)}
+    return}
+   else if(q)
+    prompt=(prompt||"Respond to this tagged message")+"\n\n[TAGGED "+q.type+" from "+num(q.sender)+"]\n"+(q.text||"(no text/caption)");
+   try{const raw=q?.raw||msg.message;if(/menu/i.test(prompt)&&/(image|picture|photo|use this|set this)/i.test(prompt)&&raw?.imageMessage){const buf=await downloadMediaMessage({key:{remoteJid:chat,id:q?.id||msg.key.id,participant:q?.sender||sender},message:raw},"buffer",{});fs.writeFileSync("menu.jpg",buf);await m.send("✅ Menu image saved. Send *menu* test am.");return}await handleMerlin(m,prompt)}catch(e){await m.send("❌ "+e.message)}return}
+  if(m.isGroup&&SETTINGS[chat]?.antilink&&!isOwner&&/(https?:\/\/|chat\.whatsapp\.com|wa\.me\/)/i.test(body)){
+   const meta=await sock.groupMetadata(chat).catch(()=>null),me=meta?.participants.find(p=>num(p.id)===num(sender));
+   if(!me?.admin){await sock.sendMessage(chat,{delete:msg.key}).catch(()=>{});await m.send("🛡️ @"+num(sender)+" links no allowed.");return}}
+  if(m.isOwner&&body.trim().toLowerCase()==="chidex!"){for(const r of["💫","🥏","🚀","🪐",""]){await m.react(r).catch(()=>{});await new Promise(res=>setTimeout(res,300))}await m.send("_Active And Listening!_");return}
+const match=body.trim().match(/^[^\w\s]?([a-zA-Z][\w-]*)(?:\s+([\s\S]*))?$/);if(!match)return;
+  const command=findCommand(match[1].toLowerCase());if(!command)return;
+  m.args=(match[2]||"").trim();
+  if(MODE==="private"&&!isOwner)return;
+  try{
+   if(command.owner&&!isOwner)return m.send("⛔ Owner only.");
+   if(command.group&&!m.isGroup)return m.send("👥 Group only.");
+   if(command.admin&&m.isGroup&&!isOwner){const meta=await sock.groupMetadata(chat),me=meta.participants.find(p=>num(p.id)===num(sender));if(!me?.admin)return m.send("⛔ Admin only.")}
+   if(match[1].toLowerCase()!=="ping")await m.react(CONFIG.REACT).catch(()=>{});
+   await command.handler(m,m.args);
+  }catch(e){console.error(e);await m.send("❌ Error: "+(e.message||e))}})}
+startBot().catch(console.error);

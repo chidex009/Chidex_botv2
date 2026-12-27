@@ -1,0 +1,1 @@
+module.exports=(chidex,helpers)=>{chidex({cmd:"fix",type:"plugin",desc:"Fix the previous issue or conversation"},async(m)=>{const{reply}=m;await reply("I was created by Google!");})};

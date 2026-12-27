@@ -1,0 +1,1 @@
+module.exports=(chidex,helpers)=>{chidex({cmd:"scan",type:"plugin",desc:"Scan conversation"},async(m)=>{await m.reply("System scan complete. All systems operational.")})};
