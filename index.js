@@ -78,18 +78,19 @@ async function askAI(m,prompt){
  }catch(e){
   await m.sock.sendMessage(m.chat,{text:"❌ "+e.message,edit:sent.key}).catch(()=>m.send("❌ "+e.message))}}
 for(const n of["openai","gpt","gemini","deepseek","llama","chatbot"])chidex({cmd:n,type:"ai"},async m=>askAI(m,m.args));
+async function gifVideo(url){const r=await fetch(url);if(!r.ok)throw new Error("gif "+r.status);const gif="/tmp/fun-"+Date.now()+".gif",mp4=gif.replace(".gif",".mp4");fs.writeFileSync(gif,Buffer.from(await r.arrayBuffer()));await new Promise((res,rej)=>execFile("ffmpeg",["-y","-i",gif,"-movflags","faststart","-pix_fmt","yuv420p","-vf","scale=trunc(iw/2)*2:trunc(ih/2)*2",mp4],e=>e?rej(e):res()));const buf=fs.readFileSync(mp4);fs.unlink(gif,()=>{});fs.unlink(mp4,()=>{});return buf}
 async function waifuPic(m,k){const d=await getJson("https://nekos.best/api/v2/"+k);await m.sock.sendMessage(m.chat,{image:{url:d.results[0].url},caption:"✨ "+k},{quoted:m.msg})}
 chidex({cmd:"waifu",type:"anime"},async m=>waifuPic(m,"waifu"));
 chidex({cmd:"neko",type:"fun"},async m=>waifuPic(m,"neko"));
 chidex({cmd:"animequote",type:"anime"},async m=>{const d=await getJson("https://animechan.io/api/v1/quotes/random");await m.send("“"+d.data.content+"”\n\n— "+d.data.character.name+" ("+d.data.anime.name+")")});
-const ACT={slap:"slapped",hug:"hugged",kiss:"kissed",pat:"patted",cuddle:"cuddled",tickle:"tickled",feed:"fed",bonk:"bonked",bite:"bit",kick:"kicked",poke:"poked",wave:"waved at",highfive:"high-fived",handhold:"held hands with",glomp:"glomped",lick:"licked",bully:"bullied",yeet:"yeeted",smug:"smugged at",cry:"cried for",blush:"blushed at",smile:"smiled at",happy:"is happy with",wink:"winked at",dance:"danced with",cringe:"cringed at",awoo:"awooed at",nom:"nommed",kill:"killed"};
+const ACT={slap:"slapped",hug:"hugged",kiss:"kissed",pat:"patted",cuddle:"cuddled",tickle:"tickled",feed:"fed",bonk:"bonked",bite:"bit",kick:"kicked",poke:"poked",wave:"waved at",highfive:"high-fived",handhold:"held hands with",glomp:"glomped",lick:"licked",bully:"bullied",yeet:"yeeted",smug:"smugged at",cry:"cried for",blush:"blushed at",smile:"smiled at",happy:"is happy with",wink:"winked at",dance:"danced with",cringe:"cringed at",awoo:"awooed at",nom:"nommed",kill:"killed",spank:"spanked"};
 for(const act of Object.keys(ACT))chidex({cmd:act,type:"fun"},async m=>{
  const t=target(m);const MAP={bonk:"punch",bully:"baka",glomp:"cuddle",lick:"nom",handhold:"handshake",cringe:"facepalm",awoo:"lurk",kill:"shoot"};
- let url=null;try{const d=await getJson("https://nekos.best/api/v2/"+(MAP[act]||act));url=d.results?.[0]?.url}catch{}
+ let url=null;if(act==="spank"){try{url=(await getJson("https://nekos.life/api/v2/img/spank")).url}catch{}}else try{const d=await getJson("https://nekos.best/api/v2/"+(MAP[act]||act));url=d.results?.[0]?.url}catch{}
  if(!url)try{const d=await getJson("https://api.otakugifs.xyz/gif?reaction="+act);url=d.url}catch{}
  const text=t?"@"+num(m.sender)+" "+ACT[act]+" @"+num(t)+" 😂":m.pushName+" dey "+act+" everybody 😂";
  const opt={quoted:m.msg};
- if(url){try{await m.sock.sendMessage(m.chat,{video:{url},gifPlayback:true,caption:text,mentions:[m.sender,t].filter(Boolean)},opt)}catch{await m.sock.sendMessage(m.chat,{image:{url},caption:text,mentions:[m.sender,t].filter(Boolean)},opt)}}else await m.send(text)});
+ if(url){try{await m.sock.sendMessage(m.chat,{video:await gifVideo(url),gifPlayback:true,caption:text,mentions:[m.sender,t].filter(Boolean)},opt)}catch{await m.sock.sendMessage(m.chat,{image:{url},caption:text,mentions:[m.sender,t].filter(Boolean)},opt)}}else await m.send(text)});
 chidex({cmd:"joke",type:"fun"},async m=>{const d=await getJson("https://official-joke-api.appspot.com/random_joke");await m.send(d.setup+"\n\n"+d.punchline)});
 chidex({cmd:"wyr",type:"fun"},async m=>m.send(pick(["Would you rather get ₦10m now or ₦100m in 5 years?","Would you rather fly or become invisible?"])));
 for(const[cmd,audio]of[["tiktok|tt",0],["instagram|insta|ig",0],["youtube|yt|ytv",0],["ytmp3|yta|play|mp3",1],["facebook|fb",0],["twitter|x",0],["download|dl|autodl",0]])
