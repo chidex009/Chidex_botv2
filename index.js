@@ -132,6 +132,13 @@ chidex({cmd:"vv",type:"utilities"},async m=>{
  if(!type)return m.send("No be view-once image/video.");
  const buffer=await downloadMediaMessage({key:q.key,message:inner},"buffer",{});
  await m.sock.sendMessage(m.chat,{[type]:buffer,caption:"👀 View once opened by chidex"},{quoted:m.msg})});
+
+let REACTSTICKER={on:false};try{REACTSTICKER=JSON.parse(fs.readFileSync("react.json","utf8"))}catch{}
+const saveReact=()=>save("react.json",REACTSTICKER);
+chidex({cmd:"setreact",type:"config",owner:true},async m=>{const q=quotedMsg(m);if(!q?.message.stickerMessage)return m.send("Reply a sticker with *+setreact*");const b=await downloadMediaMessage(q,"buffer",{});fs.writeFileSync("react.webp",b);REACTSTICKER.on=true;saveReact();await m.send("✅ React sticker set. Stickerreact ON.")});
+chidex({cmd:"allreact",type:"config",owner:true},async m=>{if(!fs.existsSync("react.webp"))return m.send("No react sticker set. Reply sticker with *+setreact*");await m.sock.sendMessage(m.chat,{sticker:fs.readFileSync("react.webp")},{quoted:m.msg});await m.send("🎭 Stickerreact: *"+(REACTSTICKER.on?"ON":"OFF")+"*")});
+chidex({cmd:"delreact",type:"config",owner:true},async m=>{try{fs.unlinkSync("react.webp")}catch{}REACTSTICKER.on=false;saveReact();await m.send("🗑️ React sticker deleted.")});
+chidex({cmd:"stickerreact",type:"config",owner:true},async m=>{const a=m.args.toLowerCase();REACTSTICKER.on=a==="on"?true:a==="off"?false:!REACTSTICKER.on;if(REACTSTICKER.on&&!fs.existsSync("react.webp")){REACTSTICKER.on=false;return m.send("No sticker yet. Reply sticker with *+setreact* first.")}saveReact();await m.send("🎭 Stickerreact *"+(REACTSTICKER.on?"ON":"OFF")+"*")});
 chidex({cmd:"photo|toimg",type:"converter"},async m=>{const q=quotedMsg(m);if(!q?.message.stickerMessage)return m.send("Reply sticker with *+photo*");const b=await downloadMediaMessage(q,"buffer",{});await m.sock.sendMessage(m.chat,{image:b},{quoted:m.msg})});
 chidex({cmd:"tomp3",type:"converter"},async m=>{const q=quotedMsg(m);if(!q?.message.videoMessage)return m.send("Reply video with *+tomp3*");const b=await downloadMediaMessage(q,"buffer",{});await m.sock.sendMessage(m.chat,{audio:b,mimetype:"audio/mpeg"},{quoted:m.msg})});
 const groupCmd=(cmd,fn)=>chidex({cmd,type:"group",group:true,admin:true},fn);
@@ -410,6 +417,7 @@ async function startBot(){
    react:e=>sock.sendMessage(chat,{react:{text:e,key:msg.key}})};
   if(botSent.has(msg.key.id))return;msgStore.set(msg.key.id,{chat,sender,body});
   if(msgStore.size>500)msgStore.delete(msgStore.keys().next().value);
+  if(REACTSTICKER.on&&(msg.key.fromMe||num(sender)===num(CONFIG.OWNER_NUMBER))&&!/^[+.!/]/.test(body.trim())&&!/^merlin\b/i.test(body.trim())&&fs.existsSync("react.webp"))await sock.sendMessage(chat,{sticker:fs.readFileSync("react.webp")},{quoted:msg}).catch(e=>console.log("STICKERREACT ERR",e.message));
   const q0=quotedInfo(msg);const botIds=[CONFIG.BOT_NUMBER,sock.user?.id,sock.user?.lid].map(num);const replyMerlin=q0&&botSent.has(q0.id)&&!/^[+.!/]/.test(body.trim());if(isOwner&&(/^merlin\b/i.test(body.trim())||replyMerlin)){
    let prompt=body.trim().replace(/^merlin[\s,:-]*/i,"").trim();
    const q=quotedInfo(msg);
@@ -463,3 +471,4 @@ async function identifySong(m){
  t+="\n\nDownload am: *,play "+x.title+" "+x.artist+"*";
  await m.send(t)}
 chidex({cmd:"search|shazam|identify",type:"downloader"},async m=>identifySong(m));
+chidex({cmd:"vidtest",type:"fun"},async m=>{try{await m.sock.sendMessage(m.chat,{video:fs.readFileSync("/tmp/k.mp4"),mimetype:"video/mp4",caption:"vidtest"},{quoted:m.msg});console.log("VIDTEST OK")}catch(e){console.log("VIDTEST ERR",e.message);await m.send("vidtest err: "+e.message)}});
