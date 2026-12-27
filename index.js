@@ -10,9 +10,14 @@ let SETTINGS=load("settings.json",{}),ECON=load("economy.json",{}),SUDO=load("su
 const saveSudo=()=>save("sudo.json",SUDO),msgStore=new Map();
 const setMode=m=>{MODE=m;save("mode.json",{mode:m})};
 const groupSet=j=>(SETTINGS[j]||={});
+let VARS=load("vars.json",{prefix:"+"});
+const prefixes=()=>{const v=String(VARS.prefix||"+").trim();if(v.startsWith("[")&&v.endsWith("]"))return[...new Set(v.slice(1,-1).replace(/[\s,]/g,"").split(""))].filter(Boolean);return v?[v]:["+"]};
+const primaryPrefix=()=>prefixes()[0]||"+";
 const commands=[];
 function chidex(info,handler){commands.push({...info,handler})}
 const findCommand=n=>[...commands].reverse().find(c=>String(c.cmd).toLowerCase().split("|").includes(n));
+chidex({cmd:"setvar",type:"config",owner:true},async m=>{const i=m.args.indexOf("=");if(i<1)return m.send("Example:\n+setvar prefix=(\n+setvar prefix=[+.!]\nCurrent prefix: "+prefixes().join(" "));const k=m.args.slice(0,i).trim().toLowerCase(),v=m.args.slice(i+1).trim();if(!v)return m.send("Value empty.");VARS[k]=v;save("vars.json",VARS);await m.send("*Config set successfully!*\n"+k+" = "+(/key|token|secret/.test(k)?v.slice(0,4)+"****"+v.slice(-4):v)+(k==="prefix"?"\nActive prefixes: "+prefixes().join(" "):""))});
+chidex({cmd:"getvar",type:"config",owner:true},async m=>{const k=m.args.trim().toLowerCase();await m.send(k?k+" = "+(VARS[k]??"(not set)"):"Vars:\n"+Object.entries(VARS).map(([a,b])=>a+"="+b).join("\n"))});
 const num=v=>String(v||"").split("@")[0].split(":")[0].replace(/\D/g,"");
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const uptime=()=>{let s=Math.floor((Date.now()-START)/1000),d=Math.floor(s/86400);s%=86400;let h=Math.floor(s/3600);s%=3600;let m=Math.floor(s/60);return d+" day "+h+" hours "+m+" minutes "+(s%60)+" seconds"};
@@ -34,12 +39,11 @@ chidex({cmd:"menu|help",type:"help"},async m=>{
  const wanted=m.args.toLowerCase(),types={};
  for(const c of commands)(types[c.type||"misc"]||=[]).push(c);
  let t="```┌────═━┈ chidex ┈━═────┐\n ✇ ▸ Owner: Merlin\n ✇ ▸ User: "+(m.pushName||"User")+"\n ✇ ▸ Plugins: "+commands.length+"\n ✇ ▸ Uptime: "+uptime()+"\n ✇ ▸ Memory: "+(process.memoryUsage().rss/1048576).toFixed(1)+" MB\n ✇ ▸ Version: v2.0.0\n ✇ ▸ Platform: "+(process.env.P_SERVER_UUID?"pterodactyl(panel)":process.platform)+"\n└───────═━┈┈━═──────┘```";
- for(const[type,list]of Object.entries(types)){if(wanted&&type!==wanted)continue;
- t+="\n\n ┏ "+type.toUpperCase()+" ┓\n┍   ─┉─ • ─┉─    ┑";
- for(const c of list)t+="\n│ +"+String(c.cmd).split("|")[0];
- t+="\n┕    ─┉─ • ─┉─   ┙"}
- if(fs.existsSync("menu.jpg")&&!wanted){const seen=new Set();let c="\`\`\`┌────═━┈ chidex ┈━═────┐\n ✇ Owner: Merlin\n ✇ User: "+(m.pushName||"User")+"\n ✇ Plugins: "+commands.length+"\n ✇ Uptime: "+uptime()+"\n└───────═━┈┈━═──────┘\`\`\`";for(const[type,list]of Object.entries(types)){const names=[...new Set(list.map(x=>String(x.cmd).split("|")[0]))].filter(n=>!seen.has(n)&&seen.add(n));if(names.length)c+="\n*"+type.toUpperCase()+":* +"+names.join(" +")}console.log("caption length",c.length);await m.sock.sendMessage(m.chat,{image:fs.readFileSync("menu.jpg"),caption:c.slice(0,1024)},{quoted:m.msg})}else await m.send(t+"\n\nTip: Use +menu [category]")});
-chidex({cmd:"list",type:"help"},async m=>m.send(commands.map(c=>"+"+String(c.cmd).split("|")[0]).join("\n")));
+ const box=(type,list,seen)=>{const names=[...new Set(list.map(c=>String(c.cmd).split("|")[0]))].filter(n=>!seen.has(n)&&seen.add(n));return names.length?"\n\n ┏ "+type.toUpperCase()+" ┓\n┍   ─┉─ • ─┉─    ┑\n"+names.map(n=>"│ +"+n).join("\n")+"\n┕    ─┉─ • ─┉─   ┙":""};
+ if(wanted){t+=types[wanted]?box(wanted,types[wanted],new Set()):"\n\nNo category: "+wanted}
+ else{const seen=new Set();t+="\n\n ┏ CATEGORIES ┓\n┍   ─┉─ • ─┉─    ┑";for(const[type,list]of Object.entries(types)){const n=[...new Set(list.map(c=>String(c.cmd).split("|")[0]))].filter(x=>!seen.has(x)&&seen.add(x)).length;if(n)t+="\n│ +menu "+type+" ("+n+")"}t+="\n┕    ─┉─ • ─┉─   ┙"}
+ await m.send(t+"\n\nTip: +list for all commands, +menu [category]")});
+chidex({cmd:"list",type:"help"},async m=>{const types={};for(const c of commands)(types[c.type||"misc"]||=[]).push(c);const seen=new Set();let t="```┌────═━┈ chidex ┈━═────┐\n ✇ ▸ Owner: Merlin\n ✇ ▸ User: "+(m.pushName||"User")+"\n ✇ ▸ Plugins: "+commands.length+"\n ✇ ▸ Uptime: "+uptime()+"\n ✇ ▸ Memory: "+(process.memoryUsage().rss/1048576).toFixed(1)+" MB\n ✇ ▸ Version: v2.0.0\n ✇ ▸ Platform: "+(process.env.P_SERVER_UUID?"pterodactyl(panel)":process.platform)+"\n└───────═━┈┈━═──────┘```";for(const[type,list]of Object.entries(types)){const names=[...new Set(list.map(c=>String(c.cmd).split("|")[0]))].filter(n=>!seen.has(n)&&seen.add(n));if(names.length)t+="\n\n ┏ "+type.toUpperCase()+" ┓\n┍   ─┉─ • ─┉─    ┑\n"+names.map(n=>"│ +"+n).join("\n")+"\n┕    ─┉─ • ─┉─   ┙"}await m.send(t+"\n\nTip: Use +menu [category]")});
 chidex({cmd:"alive|bot",type:"bot"},async m=>m.send("✅ *chidex is alive!*\nMode: *"+MODE+"*\nUptime: "+uptime()));
 chidex({cmd:"uptime|runtime",type:"bot"},async m=>m.send(`\`\`\`╔════════════════════════╗
 ╠ 🤖 Chidex RUNTIME Status     ╣
@@ -147,17 +151,21 @@ function safePath(name){
  if(!full.startsWith(path.resolve(__dirname)))throw new Error("Outside panel folder no allowed.");
  return{clean,full}}
 async function aiText(prompt){
- const key=process.env.GOOGLE_API_KEY||"";
-
-  const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",{
-  method:"POST",
-  headers:{"content-type":"application/json","x-goog-api-key":key},
-  body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})});
- const d=await r.json().catch(()=>({}));
- if(!r.ok)throw new Error("Gemini error "+r.status+": "+(d.error?.message||"unknown"));
- const text=d.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("").trim();
- if(!text)throw new Error("Gemini return empty answer.");
- return text}
+ const K=n=>VARS[n]||process.env[n.toUpperCase()]||"";
+ const providers={
+  gemini:{key:K("gemini_api_key")||K("google_api_key")},
+  openai:{key:K("openai_api_key"),url:"https://api.openai.com/v1/chat/completions",model:VARS.openai_model||"gpt-4o-mini"},
+  deepseek:{key:K("deepseek_api_key"),url:"https://api.deepseek.com/chat/completions",model:VARS.deepseek_model||"deepseek-chat"},
+  groq:{key:K("groq_api_key"),url:"https://api.groq.com/openai/v1/chat/completions",model:VARS.groq_model||"llama-3.3-70b-versatile"},
+  openrouter:{key:K("openrouter_api_key"),url:"https://openrouter.ai/api/v1/chat/completions",model:VARS.openrouter_model||"meta-llama/llama-3.3-70b-instruct"}};
+ const order=[String(VARS.ai_provider||"").toLowerCase(),...Object.keys(providers)].filter((x,i,a)=>providers[x]?.key&&a.indexOf(x)===i);
+ if(!order.length)throw new Error("No AI key set. Use setvar gemini_api_key=... or openai_api_key=...");
+ let lastErr;
+ for(const name of order){const pr=providers[name];try{
+  if(name==="gemini"){const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+(VARS.gemini_model||"gemini-3.5-flash-lite")+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":pr.key},body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error("Gemini error "+r.status+": "+(d.error?.message||"unknown"));const text=d.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("").trim();if(text)return text;throw new Error("Gemini return empty answer.")}
+  const r=await fetch(pr.url,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+pr.key},body:JSON.stringify({model:pr.model,messages:[{role:"user",content:prompt}]})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(name+" error "+r.status+": "+(d.error?.message||"unknown"));const text=d.choices?.[0]?.message?.content?.trim();if(text)return text;throw new Error(name+" return empty answer.")
+ }catch(e){lastErr=e;console.log("AI provider failed:",name,e.message)}}
+ throw lastErr}
 function listFiles(dir=__dirname,base="",depth=0,out=[]){
  if(depth>2)return out;
  for(const f of fs.readdirSync(dir)){
@@ -416,7 +424,7 @@ async function startBot(){
    const meta=await sock.groupMetadata(chat).catch(()=>null),me=meta?.participants.find(p=>num(p.id)===num(sender));
    if(!me?.admin){await sock.sendMessage(chat,{delete:msg.key}).catch(()=>{});await m.send("🛡️ @"+num(sender)+" links no allowed.");return}}
   if(m.isOwner&&body.trim().toLowerCase()==="chidex!"){for(const r of["💫","🥏","🚀","🪐",""]){await m.react(r).catch(()=>{});await new Promise(res=>setTimeout(res,300))}await m.send("_Active And Listening!_");return}
-const match=body.trim().match(/^[^\w\s]?([a-zA-Z][\w-]*)(?:\s+([\s\S]*))?$/);if(!match)return;
+const rawBody=body.trim();const usedPrefix=prefixes().sort((a,b)=>b.length-a.length).find(x=>rawBody.startsWith(x));if(!usedPrefix)return;const cmdBody=usedPrefix?rawBody.slice(usedPrefix.length).trimStart():rawBody;const match=cmdBody.match(/^([a-zA-Z][\w-]*)(?:\s+([\s\S]*))?$/);if(!match)return;m.prefix=usedPrefix||"";
   const command=findCommand(match[1].toLowerCase());if(!command)return;
   m.args=(match[2]||"").trim();
   if(MODE==="private"&&!isOwner)return;
