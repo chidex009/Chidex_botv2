@@ -22,7 +22,7 @@ module.exports=(chidex,helpers)=>{
 {"action":"tool","tool":"list|grep|read|git|check|logs|fetch","args":{...}}
 {"action":"answer","text":"final answer to owner, Nigerian Pidgin, short"}
 {"action":"propose","summary":"issue, cause, fix in Pidgin","patches":[{"file":"plugins/x.js","find":"exact existing text, unique in file","replace":"new text"}]}
-Rules: grep before read. read line ranges, never whole big files. find must be copied EXACTLY from read/grep output and unique. Smallest patch possible. Never touch session/, vars.json, tokens, owner number. If task is a question, investigate then answer, no patch. One tool per reply.`;
+Rules: grep before read. read line ranges, never whole big files. find must be copied EXACTLY from read/grep output and unique. Smallest patch possible. Never touch session/, vars.json, tokens, owner number. If task is a question, investigate then answer, no patch. One tool per reply. Investigate max 8 tools then MUST propose or answer. Never repeat same tool+args. If evidence enough, conclude immediately, no perfect certainty needed.`;
  async function refine(task,transcript,prop){
   try{const p=SYS+"\nTASK: "+task+"\nINVESTIGATION:\n"+transcript.slice(-9000)+"\nA weaker model proposed: "+JSON.stringify(prop).slice(0,6000)+"\nReview it. Reply ONLY JSON: same propose format, corrected if needed, or answer if patch unnecessary/wrong.";
    const r=await Promise.race([aiText(p,"gemini-3.5-flash"),new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")),70000))]);
@@ -38,10 +38,10 @@ Rules: grep before read. read line ranges, never whole big files. find must be c
    if(/git status/.test(low))return m.send("🧙 Git:\n"+await TOOLS.git({cmd:"status"}));
    if(/^agent\s+logs|\blogs\b/.test(low)&&low.length<30)return m.send("🧙 Logs:\n"+(await TOOLS.logs()).slice(0,3500));
    const cm=task.match(/check\s+([\w./-]+\.js)/i);if(cm)return m.send("🧙 "+await TOOLS.check({file:cm[1]}));
-   let transcript="";
-   for(let round=1;round<=12;round++){
+   let transcript="";const seenTools=new Set();
+   for(let round=1;round<=20;round++){
     if(stopFlag)return m.send("🛑 Merlin stopped.");
-    const raw=await aiText(SYS+"\nTASK: "+task+"\nSO FAR:\n"+(transcript||"(nothing yet)"));
+    const raw=await aiText(SYS+"\nTASK: "+task+(round>=15?"\nFINAL ROUNDS: tools forbidden now. Reply ONLY propose or answer based on evidence below.":"")+"\nSO FAR:\n"+(transcript.slice(-12000)||"(nothing yet)"));
     let act;try{act=parseJSON(raw)}catch{transcript+="\n[system] your last reply was not valid JSON, reply ONLY JSON";continue}
     if(act.action==="answer")return m.send("🧙 "+String(act.text||"").slice(0,3500));
     if(act.action==="propose"){
@@ -54,13 +54,13 @@ Rules: grep before read. read line ranges, never whole big files. find must be c
      let t="🧙 *Merlin diagnosis*\n"+pending.summary+"\n\n*Patch:*";
      for(const p of patches)t+="\n📄 "+p.file+"\n- "+String(p.find).slice(0,300)+"\n+ "+String(p.replace).slice(0,300);
      return m.send(t.slice(0,3800)+"\n\nReply *+approve* make I apply, or *+cancel*.")}
-    if(act.action==="tool"&&TOOLS[act.tool]){
+    if(act.action==="tool"&&TOOLS[act.tool]){const key=act.tool+JSON.stringify(act.args||{});if(round>=15||seenTools.has(key)){transcript+="\n[system] tool blocked: repeat or final rounds. Conclude now with propose or answer.";continue}seenTools.add(key);
      const out=await TOOLS[act.tool](act.args||{}).catch(e=>"tool error: "+e.message);
      transcript+="\n[tool "+act.tool+" "+JSON.stringify(act.args||{}).slice(0,200)+"]\n"+String(out).slice(0,5000);
      if(round%4===0)await m.send("🧙 Still scanning... (round "+round+")");
      continue}
     transcript+="\n[system] unknown action, use tool/answer/propose"}
-   return m.send("🧙 I scan 12 rounds, never conclude. Give me narrower task.")}
+   return m.send("🧙 I scan 20 rounds, never conclude. Tell me exact symptom, e.g. +merlin fix addsudo no dey save sudo user")}
   catch(e){return m.send("❌ Merlin agent error: "+e.message)}
   finally{busy=false}}
  async function applyPending(m){

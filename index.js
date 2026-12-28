@@ -65,8 +65,8 @@ chidex({cmd:"id|jid",type:"user"},async m=>m.send("👤 Sender: "+m.sender+"\n�
 chidex({cmd:"private",type:"config",owner:true},async m=>{setMode("private");await m.send("🔒 PRIVATE mode.")});
 chidex({cmd:"public",type:"config",owner:true},async m=>{setMode("public");await m.send("🌍 PUBLIC mode.")});
 chidex({cmd:"mode",type:"config",owner:true},async m=>{const v=m.args.toLowerCase();if(v==="private"||v==="public"){setMode(v);return m.send("⚙️ Mode: *"+v.toUpperCase()+"*")}await m.send("⚙️ Current mode: *"+MODE.toUpperCase()+"*")});
-chidex({cmd:"setsudo",type:"config",owner:true},async m=>{const t=target(m);if(!t)return m.send("Tag person: *+setsudo @user*");if(!SUDO.includes(num(t)))SUDO.push(num(t));saveSudo();await m.send("✅ @"+num(t)+" don become sudo.")});
-chidex({cmd:"delsudo",type:"config",owner:true},async m=>{const t=target(m);if(!t)return m.send("Tag person: *+delsudo @user*");SUDO=SUDO.filter(x=>x!==num(t));saveSudo();await m.send("🗑️ @"+num(t)+" sudo removed.")});
+chidex({cmd:"setsudo|addsudo|sudo",type:"config",owner:true},async m=>{const q=m.msg.message?.extendedTextMessage?.contextInfo||{};const ids=[q.mentionedJidAlt?.[0],q.mentionedJid?.[0],q.participantAlt,q.participant].filter(Boolean).map(num).filter(x=>x.length>=10);const n=num(m.args);if(n.length>=10&&!q.mentionedJid?.length)ids.push(n);if(!ids.length)return m.send("Tag person or number: *+addsudo @user* or *+addsudo 2348012345678*");for(const id of ids)if(!SUDO.includes(id))SUDO.push(id);saveSudo();await m.send("✅ Sudo added: "+ids.map(x=>"@"+x).join(", ")+"\nMake dem test owner command like *+mode*")});
+chidex({cmd:"delsudo|removesudo|unsudo",type:"config",owner:true},async m=>{const q=m.msg.message?.extendedTextMessage?.contextInfo||{};const ids=[q.mentionedJidAlt?.[0],q.mentionedJid?.[0],q.participantAlt,q.participant].filter(Boolean).map(num);const n=num(m.args);if(n)ids.push(n);if(!ids.length)return m.send("Tag person: *+delsudo @user*");SUDO=SUDO.filter(x=>!ids.includes(x));saveSudo();await m.send("🗑️ Sudo removed: "+ids.join(", "))});
 chidex({cmd:"getsudo|listsudo",type:"config",owner:true},async m=>m.send(SUDO.length?"👑 Sudo:\n"+SUDO.map(x=>"• wa.me/"+x).join("\n"):"No sudo yet."));
 chidex({cmd:"antidelete",type:"config",owner:true},async m=>{const s=groupSet(m.chat);s.antidelete=m.args.toLowerCase()!=="off";save("settings.json",SETTINGS);await m.send("🕵️ Anti-delete: *"+(s.antidelete?"ON":"OFF")+"*")});
 async function askAI(m,prompt){
@@ -176,7 +176,7 @@ async function aiText(prompt,model){
  if(!order.length)throw new Error("No AI key set. Use setvar gemini_api_key=... or openai_api_key=...");
  let lastErr;
  for(const name of order){const pr=providers[name];try{
-  if(name==="gemini"){const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+(model||VARS.gemini_model||"gemini-3.5-flash-lite")+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":pr.key},body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error("Gemini error "+r.status+": "+(d.error?.message||"unknown"));const text=d.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("").trim();if(text)return text;throw new Error("Gemini return empty answer.")}
+  if(name==="gemini"){const models=[...new Set([model||VARS.gemini_model||"gemini-3.5-flash-lite","gemini-2.5-flash","gemini-2.5-flash-lite","gemini-2.0-flash"])];let gErr;for(const gm of models){try{const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+gm+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":pr.key},body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error("Gemini "+gm+" error "+r.status+": "+(d.error?.message||"unknown"));const text=d.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("").trim();if(text)return text;throw new Error("Gemini "+gm+" return empty answer.")}catch(e){gErr=e;console.log("Gemini model failed:",gm,e.message);if(!/503|429|500|empty/.test(e.message))throw e;await new Promise(r=>setTimeout(r,2000))}}throw gErr}
   const r=await fetch(pr.url,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+pr.key},body:JSON.stringify({model:pr.model,messages:[{role:"user",content:prompt}]})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(name+" error "+r.status+": "+(d.error?.message||"unknown"));const text=d.choices?.[0]?.message?.content?.trim();if(text)return text;throw new Error(name+" return empty answer.")
  }catch(e){lastErr=e;console.log("AI provider failed:",name,e.message)}}
  throw lastErr}
@@ -415,7 +415,7 @@ async function startBot(){
   const sender=msg.key.participantAlt||msg.key.remoteJidAlt||msg.key.participant||chat;
   const body=msg.message.conversation||msg.message.extendedTextMessage?.text||msg.message.imageMessage?.caption||msg.message.videoMessage?.caption||"";
   if(!body)return;
-  const isOwner=msg.key.fromMe||num(sender)===num(CONFIG.OWNER_NUMBER)||SUDO.includes(num(sender));
+  const isOwner=msg.key.fromMe||num(sender)===num(CONFIG.OWNER_NUMBER)||[sender,msg.key.participant,msg.key.participantAlt,msg.key.remoteJid,msg.key.remoteJidAlt].some(x=>x&&SUDO.includes(num(x)));
   const m={sock,msg,chat,sender,body,isOwner,pushName:msg.pushName||"User",isGroup:chat.endsWith("@g.us"),args:"",
    send:t=>sock.sendMessage(chat,{text:String(t)},{quoted:msg}),
    reply:t=>sock.sendMessage(chat,{text:String(t)},{quoted:msg}),
