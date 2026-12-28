@@ -110,8 +110,8 @@ module.exports = (chidex, helpers) => {
       await m.reply('⏳ Processing audio sticker...');
       fs.writeFileSync(input, buf);
       await run(ffmpegPath, ['-y','-i',input,'-vf',
-        'scale=512:512:force_original_aspect_ratio=decrease,fps=15,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
-        '-loop','0','-an','-vcodec','libwebp','-lossless','0','-q:v','70','-preset','default', webpPath]);
+        'scale=384:384:force_original_aspect_ratio=decrease,fps=8,pad=384:384:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
+        '-t','30','-loop','0','-an','-vcodec','libwebp','-lossless','0','-q:v','35','-preset','default', webpPath]);
       let audio = null;
       try {
         await run(ffmpegPath, ['-y','-i',input,'-vn','-c:a','libopus','-b:a','32k','-ac','1','-t','30', audioPath]);

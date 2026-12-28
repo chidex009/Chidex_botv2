@@ -164,7 +164,7 @@ function safePath(name){
  const full=path.resolve(__dirname,clean);
  if(!full.startsWith(path.resolve(__dirname)))throw new Error("Outside panel folder no allowed.");
  return{clean,full}}
-async function aiText(prompt){
+async function aiText(prompt,model){
  const K=n=>VARS[n]||process.env[n.toUpperCase()]||"";
  const providers={
   gemini:{key:K("gemini_api_key")||K("google_api_key")},
@@ -176,7 +176,7 @@ async function aiText(prompt){
  if(!order.length)throw new Error("No AI key set. Use setvar gemini_api_key=... or openai_api_key=...");
  let lastErr;
  for(const name of order){const pr=providers[name];try{
-  if(name==="gemini"){const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+(VARS.gemini_model||"gemini-3.5-flash-lite")+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":pr.key},body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error("Gemini error "+r.status+": "+(d.error?.message||"unknown"));const text=d.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("").trim();if(text)return text;throw new Error("Gemini return empty answer.")}
+  if(name==="gemini"){const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+(model||VARS.gemini_model||"gemini-3.5-flash-lite")+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":pr.key},body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error("Gemini error "+r.status+": "+(d.error?.message||"unknown"));const text=d.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("").trim();if(text)return text;throw new Error("Gemini return empty answer.")}
   const r=await fetch(pr.url,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+pr.key},body:JSON.stringify({model:pr.model,messages:[{role:"user",content:prompt}]})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(name+" error "+r.status+": "+(d.error?.message||"unknown"));const text=d.choices?.[0]?.message?.content?.trim();if(text)return text;throw new Error(name+" return empty answer.")
  }catch(e){lastErr=e;console.log("AI provider failed:",name,e.message)}}
  throw lastErr}
@@ -226,7 +226,7 @@ async function queueEdit(m,clean,full,content,old=""){
    if(old)fs.writeFileSync(full,old);else fs.mkdirSync("songs",{recursive:true});fs.copyFileSync(full,"songs/"+f);fs.unlinkSync(full);
    return m.send("❌ Syntax error, I rollback am.\n"+e.message.slice(0,500))}}
  return m.send("✅ Merlin don save *"+clean+"* ("+content.length+" chars). Backup: "+clean+".bak\nType *+restart* make e load.")}
-async function handleMerlin(m,prompt){if(/^(hi|hello|hey|yo)[!. ]*$/i.test(prompt.trim()))return m.send("🧙 Yo Merlin, I dey. Wetin we dey build?");
+async function handleMerlin(m,prompt){if(/^(scan|fix|check|diagnose|why|agent)/i.test(prompt.trim())&&global.__merlinAgent)return global.__merlinAgent(m,prompt);if(/^(hi|hello|hey|yo)[!. ]*$/i.test(prompt.trim()))return m.send("🧙 Yo Merlin, I dey. Wetin we dey build?");
  const low=prompt.toLowerCase();
  if(/^(list|show) files?$/.test(low))
   return m.send("📁 Panel files:\n"+listFiles().map(f=>"• "+f).join("\n").slice(0,3500));
@@ -378,7 +378,7 @@ chidex({cmd:"restart",type:"config",owner:true},async m=>{await m.send("♻️ R
 try{
  const pdir=path.join(__dirname,"plugins");
  if(fs.existsSync(pdir))for(const f of fs.readdirSync(pdir).filter(x=>x.endsWith(".js"))){
-  try{require(path.join(pdir,f))(chidex,{num,pick,getJson,target,downloadMedia,askAI});console.log("Plugin loaded:",f)}
+  try{require(path.join(pdir,f))(chidex,{num,pick,getJson,target,downloadMedia,askAI,aiText});console.log("Plugin loaded:",f)}
   catch(e){console.log("Plugin error:",f,e.message)}}
 }catch(e){console.log(e)}
 const botSent=new Set(fs.existsSync("bot-sent.json")?JSON.parse(fs.readFileSync("bot-sent.json","utf8")):[]);
@@ -411,7 +411,7 @@ async function startBot(){
  sock.ev.on("messages.upsert",async({messages,type})=>{messages.forEach(cacheMsg);
   if(type!=="notify")return;const msg=messages[0];if(!msg?.message)return;
   const chat=msg.key.remoteJid;if(!chat||chat==="status@broadcast")return;
-  const sender=msg.key.participant||chat;
+  const sender=msg.key.participantAlt||msg.key.remoteJidAlt||msg.key.participant||chat;
   const body=msg.message.conversation||msg.message.extendedTextMessage?.text||msg.message.imageMessage?.caption||msg.message.videoMessage?.caption||"";
   if(!body)return;
   const isOwner=msg.key.fromMe||num(sender)===num(CONFIG.OWNER_NUMBER)||SUDO.includes(num(sender));

@@ -10,8 +10,8 @@ module.exports = (chidex, helpers) => {
         const content = targetMsg[msgType] || {};
 
         let text = "";
-        if (msgType === "conversation") text = targetMsg;
-        else if (msgType === "extendedTextMessage") text = content.text;
+        if (msgType === "conversation") text = targetMsg.conversation || "";
+        else if (msgType === "extendedTextMessage") text = content.text || "";
         else if (content.caption) text = content.caption;
 
         const wordCount = text ? text.trim().split(/\s+/).length : 0;
