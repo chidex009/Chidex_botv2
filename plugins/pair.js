@@ -1,17 +1,17 @@
 const fs=require("fs"),path=require("path"),{spawn,execFile}=require("child_process");
 const file="paired.json";let paired=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,"utf8")):[];
-const procs={};
+const procs={},connected=new Set();
 function save(){fs.writeFileSync(file,JSON.stringify(paired))}
 function start(num,notify){
  if(procs[num])return;
  const child=spawn("node",["index.js"],{cwd:process.cwd(),env:{...process.env,BOT_NUMBER:num,OWNER_NUMBER:num,SESSION_DIR:"sessions/"+num,CHILD:"1"}});
- procs[num]=child;let sent=false;
+ procs[num]=child;let sent=false,failSent=false;
  child.stdout.on("data",d=>{const t=d.toString();console.log("["+num+"]",t.trim());
   const code=t.match(/PAIRING CODE:\s*([A-Z0-9-]{8,})/i);
   if(code&&notify&&!sent){sent=true;notify("🔑 *Pairing code for "+num+":*\n\n*"+code[1]+"*\n\nWhatsApp → Linked devices → Link a device → Link with phone number instead, enter code.")}
-  if(/connected!/i.test(t)&&notify&&!sent){sent=true;notify("✅ "+num+" don connect, bot dey active for you.")}});
+  if(/Pairing code failed/i.test(t)&&notify&&!failSent){failSent=true;notify("⏳ WhatsApp never give code yet, I dey retry... no send pair again.")} if(/connected!/i.test(t)){connected.add(num);if(notify&&!sent){sent=true;notify("✅ "+num+" don connect, bot dey active for you.")}}});
  child.stderr.on("data",d=>console.log("["+num+" err]",d.toString().trim()));
- child.on("exit",()=>{delete procs[num];if(paired.includes(num))setTimeout(()=>start(num),5000)});
+ child.on("exit",()=>{delete procs[num];connected.delete(num);if(paired.includes(num))setTimeout(()=>start(num),5000)});
 }
 if(!process.env.CHILD){paired.forEach(n=>start(n));process.on("exit",()=>Object.values(procs).forEach(c=>c.kill()))}
 module.exports=(chidex,helpers)=>{
@@ -19,8 +19,8 @@ module.exports=(chidex,helpers)=>{
  chidex({cmd:"pair",type:"bot",desc:"Pair your own bot"},async m=>{
   const num=(m.args||"").replace(/\D/g,"");
   if(num.length<10)return m.send("Use: *pair 2348012345678*\nUse your full WhatsApp number with country code.");
-  if(paired.includes(num))return m.send("✅ "+num+" already paired/active.");
-  paired.push(num);save();await m.send("⏳ Creating your bot session...");
+  if(paired.includes(num)&&connected.has(num))return m.send("✅ "+num+" already paired/active.");
+  if(paired.includes(num)){if(procs[num])procs[num].kill();fs.rmSync("sessions/"+num,{recursive:true,force:true});await new Promise(r=>setTimeout(r,1000))}else{paired.push(num);save()} await m.send("⏳ Creating your bot session, code dey come...");
   start(num,t=>m.send(t));
  });
  chidex({cmd:"unpair",type:"bot",owner:true},async m=>{
