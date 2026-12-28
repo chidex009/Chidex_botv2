@@ -40,7 +40,7 @@ module.exports=(chidex,helpers)=>{
     fs.writeFileSync("/tmp/chidex-update.zip",Buffer.from(await r.arrayBuffer()));
     const py="import zipfile,os,shutil\nz=zipfile.ZipFile('/tmp/chidex-update.zip');z.extractall('/tmp/chidex-update')\nroot='/tmp/chidex-update/'+os.listdir('/tmp/chidex-update')[0]\nskip={'session','sessions','node_modules','tmp','songs','paired.json','vars.json','bot-sent.json','config.json','settings.json','sudo.json','.env','menu.jpg','.github_token','.git'}\nfor dp,dn,fn in os.walk(root):\n dn[:]=[d for d in dn if d not in skip]\n for f in fn:\n  if f in skip or f.endswith('.bak'):continue\n  src=os.path.join(dp,f);dst=os.path.join(os.getcwd(),os.path.relpath(src,root))\n  os.makedirs(os.path.dirname(dst),exist_ok=True);shutil.copy2(src,dst)\nprint('copied')";
     await new Promise((res,rej)=>execFile("python3",["-c",py],e=>e?rej(e):res()));
-    await m.send("✅ Code updated. Restarting...");
+    try{const u=fs.readFileSync("UPDATES.md","utf8");const latest=u.split(/\n## /)[1];if(latest)await m.send("🆕 *New changes:*\n## "+latest.split(/\n## /)[0].trim().slice(0,3000))}catch{} await m.send("✅ Code updated. Restarting...");
    }catch(e){return m.send("❌ Update failed, old code still dey run.\n"+e.message)}
   }else await m.send("♻️ No UPDATE_REPO set, just restarting main + "+paired.length+" paired bot(s)...");
   Object.values(procs).forEach(c=>c.kill());
