@@ -395,7 +395,7 @@ const cacheMsg=m=>{try{if(m?.key?.remoteJid&&m?.key?.id&&m.message){MSGSTORE.set
 async function startBot(){
  const{state,saveCreds}=await useMultiFileAuthState(process.env.SESSION_DIR||"session");
  const{version}=await fetchLatestBaileysVersion();
- const sock=makeWASocket({version,auth:state,logger:pino({level:"silent"}),printQRInTerminal:false,browser:["Ubuntu","Android","13"]});const _send=sock.sendMessage.bind(sock);sock.sendMessage=async(...a)=>{const r=await _send(...a);if(r?.key?.id){botSent.add(r.key.id);fs.writeFileSync("bot-sent.json",JSON.stringify([...botSent].slice(-500)))}return r};
+ const sock=makeWASocket({version,auth:state,logger:pino({level:"silent"}),printQRInTerminal:false,browser:state.creds.registered?["Ubuntu","Android","13"]:["Ubuntu","Chrome","20.0.04"]});const _send=sock.sendMessage.bind(sock);sock.sendMessage=async(...a)=>{const r=await _send(...a);if(r?.key?.id){botSent.add(r.key.id);fs.writeFileSync("bot-sent.json",JSON.stringify([...botSent].slice(-500)))}return r};
  sock.ev.on("creds.update",saveCreds);
  let pairTried=false;
  sock.ev.on("connection.update",async({connection,lastDisconnect})=>{
