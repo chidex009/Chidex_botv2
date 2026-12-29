@@ -394,13 +394,14 @@ global.store={loadMessage:async(chat,id)=>MSGSTORE.get(chat+":"+id)||null};
 const cacheMsg=m=>{try{if(m?.key?.remoteJid&&m?.key?.id&&m.message){MSGSTORE.set(m.key.remoteJid+":"+m.key.id,m);if(MSGSTORE.size>1000)MSGSTORE.delete(MSGSTORE.keys().next().value)}}catch{}};
 async function startBot(){
  const{state,saveCreds}=await useMultiFileAuthState(process.env.SESSION_DIR||"session");
- const sock=makeWASocket({auth:state,logger:pino({level:"silent"}),printQRInTerminal:false,browser:["Ubuntu","Android","13"]});const _send=sock.sendMessage.bind(sock);sock.sendMessage=async(...a)=>{const r=await _send(...a);if(r?.key?.id){botSent.add(r.key.id);fs.writeFileSync("bot-sent.json",JSON.stringify([...botSent].slice(-500)))}return r};
+ const{version}=await fetchLatestBaileysVersion();
+ const sock=makeWASocket({version,auth:state,logger:pino({level:"silent"}),printQRInTerminal:false,browser:["Ubuntu","Android","13"]});const _send=sock.sendMessage.bind(sock);sock.sendMessage=async(...a)=>{const r=await _send(...a);if(r?.key?.id){botSent.add(r.key.id);fs.writeFileSync("bot-sent.json",JSON.stringify([...botSent].slice(-500)))}return r};
  sock.ev.on("creds.update",saveCreds);
  let pairTried=false;
  sock.ev.on("connection.update",async({connection,lastDisconnect})=>{
-  if(connection==="connecting"&&!sock.authState.creds.registered&&!pairTried){pairTried=true;for(let i=1;i<=6;i++){try{await new Promise(r=>setTimeout(r,3000));console.log("\n🔑 PAIRING CODE:",await sock.requestPairingCode(num(CONFIG.BOT_NUMBER)),"\n");break}catch(e){console.log("⚠️ Pairing code failed ("+(e.data||e.message)+"), retry "+i+"/6");await new Promise(r=>setTimeout(r,8000))}}}
+  if(connection==="connecting"&&!sock.authState.creds.registered&&!pairTried){pairTried=true;try{await new Promise(r=>setTimeout(r,3000));console.log("\n🔑 PAIRING CODE:",await sock.requestPairingCode(num(CONFIG.BOT_NUMBER)),"\n")}catch(e){console.log("⚠️ Pairing code failed ("+(e.output?.statusCode||e.data||e.message)+")")}}
   if(connection==="open"){sock.sendMessage(num(CONFIG.OWNER_NUMBER)+"@s.whatsapp.net",{text:"✅ *chidex connected!*\nPlugins: "+commands.length+"\nMode: "+MODE+"\nPrefix: "+prefixes().join(" ")+"\nSudo: "+SUDO.length}).catch(()=>{});console.log("✅ chidex connected! Plugins:",commands.length,"Mode:",MODE,"Sudo:",SUDO.length)}
-  if(connection==="close"){const code=lastDisconnect?.error?.output?.statusCode;if(code!==DisconnectReason.loggedOut)setTimeout(startBot,3000);else console.log("Logged out. Delete session and pair again.")}});
+  if(connection==="close"){const code=lastDisconnect?.error?.output?.statusCode;console.log("Connection closed:",code);if(code!==DisconnectReason.loggedOut&&code!==401&&code!==403)setTimeout(startBot,15000);else console.log("Logged out. Delete session and pair again.")}});
  sock.ev.on("group-participants.update",async({id,participants,action})=>{
   if(!SETTINGS[id]?.welcome)return;
   for(const p of participants)await sock.sendMessage(id,{text:action==="add"?"👋 Welcome @"+num(p):"👋 @"+num(p)+" don leave.",mentions:[p]}).catch(()=>{})});
