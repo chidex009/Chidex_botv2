@@ -34,11 +34,12 @@ module.exports = (chidex, helpers) => {
       const name = node.fileName || `chidex_${Date.now()}.${ext}`;
 
       const form = new FormData();
-      form.append('reqtype', 'fileupload');
-      form.append('fileToUpload', new Blob([buffer], { type: mime }), name);
+      
+      form.append('file', new Blob([buffer], { type: mime }), name);
 
-      const res = await fetch('https://catbox.moe/user/api.php', { method: 'POST', body: form });
-      const link = (await res.text()).trim();
+      
+      const res = await fetch('https://tmpfiles.org/api/v1/upload', { method: 'POST', body: form });
+      const j=await res.json().catch(()=>null);const link=(j?.data?.url||'').replace('tmpfiles.org/','tmpfiles.org/dl/');
       if (!link.startsWith('http')) return m.reply('❌ Upload failed: ' + link.slice(0, 200));
 
       await m.reply(`✅ *Uploaded*\n\n${link}\n\n📦 ${(buffer.length / 1024).toFixed(1)} KB`);

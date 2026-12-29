@@ -177,7 +177,7 @@ async function aiText(prompt,model){
  let lastErr;
  for(const name of order){const pr=providers[name];try{
   if(name==="gemini"){const models=[...new Set([model||VARS.gemini_model||"gemini-3.5-flash-lite","gemini-2.5-flash","gemini-2.5-flash-lite","gemini-2.0-flash"])];let gErr;for(const gm of models){try{const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+gm+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":pr.key},body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error("Gemini "+gm+" error "+r.status+": "+(d.error?.message||"unknown"));const text=d.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("").trim();if(text)return text;throw new Error("Gemini "+gm+" return empty answer.")}catch(e){gErr=e;console.log("Gemini model failed:",gm,e.message);if(!/503|429|500|empty/.test(e.message))throw e;await new Promise(r=>setTimeout(r,2000))}}throw gErr}
-  const r=await fetch(pr.url,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+pr.key},body:JSON.stringify({model:pr.model,messages:[{role:"user",content:prompt}]})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(name+" error "+r.status+": "+(d.error?.message||"unknown"));const text=d.choices?.[0]?.message?.content?.trim();if(text)return text;throw new Error(name+" return empty answer.")
+  const models=name==="openrouter"?[...new Set([pr.model,"z-ai/glm-5.3:free","nvidia/nemotron-3.5-lightning:free","google/gemma-4-31b-it:free","prime-intellect/intellect-4:free","recursive/flint-v1.1:free"])]:[pr.model];let mErr;for(const mdl of models){try{const r=await fetch(pr.url,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+pr.key},body:JSON.stringify({model:mdl,messages:[{role:"user",content:prompt}]})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(name+" "+mdl+" error "+r.status+": "+(d.error?.message||"unknown"));const text=d.choices?.[0]?.message?.content?.trim();if(text)return text;throw new Error(name+" "+mdl+" empty")}catch(e){mErr=e;console.log("model failed:",e.message)}}throw mErr
  }catch(e){lastErr=e;console.log("AI provider failed:",name,e.message)}}
  throw lastErr}
 function listFiles(dir=__dirname,base="",depth=0,out=[]){
@@ -226,7 +226,7 @@ async function queueEdit(m,clean,full,content,old=""){
    if(old)fs.writeFileSync(full,old);else fs.mkdirSync("songs",{recursive:true});fs.copyFileSync(full,"songs/"+f);fs.unlinkSync(full);
    return m.send("❌ Syntax error, I rollback am.\n"+e.message.slice(0,500))}}
  return m.send("✅ Merlin don save *"+clean+"* ("+content.length+" chars). Backup: "+clean+".bak\nType *+restart* make e load.")}
-async function handleMerlin(m,prompt){if(/^(scan|fix|check|diagnose|why|agent)/i.test(prompt.trim())&&global.__merlinAgent)return global.__merlinAgent(m,prompt);if(/^(hi|hello|hey|yo)[!. ]*$/i.test(prompt.trim()))return m.send("🧙 Yo Merlin, I dey. Wetin we dey build?");
+async function handleMerlin(m,prompt){if(global.__merlinAgent)return global.__merlinAgent(m,prompt);if(/^(hi|hello|hey|yo)[!. ]*$/i.test(prompt.trim()))return m.send("🧙 Yo Merlin, I dey. Wetin we dey build?");
  const low=prompt.toLowerCase();
  if(/^(list|show) files?$/.test(low))
   return m.send("📁 Panel files:\n"+listFiles().map(f=>"• "+f).join("\n").slice(0,3500));
@@ -262,7 +262,7 @@ async function handleMerlin(m,prompt){if(/^(scan|fix|check|diagnose|why|agent)/
   const buf=fs.readFileSync(out);
   await m.sock.sendMessage(m.chat,{document:buf,fileName:"chidex-export.tar.gz",mimetype:"application/gzip",caption:"📤 Export ready ("+(buf.length/1048576).toFixed(2)+" MB). Session no inside."},{quoted:m.msg});
   return}
- match=prompt.match(/^read\s+(\S+)(?:\s+(\d+))?$/i);
+ match=prompt.match(/^(?:read|show|open|cat|display|send me|give me)(?:\s+me)?(?:\s+the)?(?:\s+file)?\s+(\S+\.(?:js|json|txt|md|html|css))(?:\s+(?:part\s+)?(\d+))?$/i)||prompt.match(/^read\s+(\S+)(?:\s+(\d+))?$/i);
  if(match){
   const{clean,full}=safePath(match[1]),content=fs.readFileSync(full,"utf8");
   const part=Math.max(1,parseInt(match[2]||"1")),start=(part-1)*3000;
@@ -367,6 +367,13 @@ const fileMatch=prompt.match(/([\w./-]+\.(?:js|json|txt|md|html))\b/i);
   return cmd.handler(m,m.args)}
  const first=prompt.trim().split(/\s+/)[0].toLowerCase(),existing=findCommand(first);
  if(existing){m.args=prompt.trim().slice(first.length).trim();return existing.handler(m,m.args)}
+ {const lm=prompt.match(/lock\s+(?:the\s+)?group\s+for\s+(\d+)\s*(s|sec|seconds|m|min|minutes)?/i);
+  if(lm&&m.isGroup){const secs=parseInt(lm[1])*((lm[2]||"s").startsWith("m")?60:1);
+   await sock.groupSettingUpdate(chat,"announcement");
+   await m.send("🔒 Group locked for "+secs+" seconds, boss.");
+   setTimeout(async()=>{await sock.groupSettingUpdate(chat,"not_announcement").catch(()=>{});
+    await sock.sendMessage(chat,{text:"🔓 Group unlocked."}).catch(()=>{})},secs*1000);
+   return}}
  if(prompt.includes("[TAGGED")&&!/\b(create|make|build|add|edit|fix|replicate|plugin|command)\b/i.test(prompt.split("[TAGGED")[0]))return askAI(m,prompt);
  if(/^(who|what|why|how|when|where|which|is|are|do|does|can|could|tell|explain)\b/i.test(prompt.trim())||!/\b(make|create|build|add|fix|edit|change|update|remove|delete|replicate|generate|write|implement)\b/i.test(prompt))return askAI(m,prompt);
  await m.send("🧙 Command received, preparing am for approval...");
@@ -403,6 +410,7 @@ async function startBot(){
   if(connection==="open"){sock.sendMessage(num(CONFIG.OWNER_NUMBER)+"@s.whatsapp.net",{text:"✅ *chidex connected!*\nPlugins: "+commands.length+"\nMode: "+MODE+"\nPrefix: "+prefixes().join(" ")+"\nSudo: "+SUDO.length}).catch(()=>{});console.log("✅ chidex connected! Plugins:",commands.length,"Mode:",MODE,"Sudo:",SUDO.length)}
   if(connection==="close"){const code=lastDisconnect?.error?.output?.statusCode;console.log("Connection closed:",code);if(code!==DisconnectReason.loggedOut&&code!==401&&code!==403)setTimeout(startBot,15000);else console.log("Logged out. Delete session and pair again.")}});
  sock.ev.on("group-participants.update",async({id,participants,action})=>{
+  if(global.__groupEvents)global.__groupEvents(sock,id,participants,action).catch(()=>{});
   if(!SETTINGS[id]?.welcome)return;
   for(const p of participants)await sock.sendMessage(id,{text:action==="add"?"👋 Welcome @"+num(p):"👋 @"+num(p)+" don leave.",mentions:[p]}).catch(()=>{})});
  sock.ev.on("messages.update",async updates=>{
@@ -414,6 +422,8 @@ async function startBot(){
   if(type!=="notify")return;const msg=messages[0];if(!msg?.message)return;
   const chat=msg.key.remoteJid;if(!chat||chat==="status@broadcast")return;
   const sender=msg.key.participantAlt||msg.key.remoteJidAlt||msg.key.participant||chat;
+  if(global.__autoVV)global.__autoVV(sock,msg,chat,sender).catch(e=>console.log("AutoVV err",e.message));
+  const _b=msg.message.conversation||msg.message.extendedTextMessage?.text||msg.message.imageMessage?.caption||msg.message.videoMessage?.caption||"";if(global.__groupGuard)global.__groupGuard(sock,msg,chat,sender,_b).catch(e=>console.log("Guard err",e.message));
   const body=msg.message.conversation||msg.message.extendedTextMessage?.text||msg.message.imageMessage?.caption||msg.message.videoMessage?.caption||"";
   if(!body)return;
   const isOwner=msg.key.fromMe||num(sender)===num(CONFIG.OWNER_NUMBER)||[sender,msg.key.participant,msg.key.participantAlt,msg.key.remoteJid,msg.key.remoteJidAlt].some(x=>x&&SUDO.includes(num(x)));

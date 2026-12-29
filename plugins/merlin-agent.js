@@ -20,9 +20,10 @@ module.exports=(chidex,helpers)=>{
  const aiText=helpers.aiText;
  const SYS=`You are Merlin, autonomous agent inside Chidex WhatsApp bot (Node.js, Baileys, CommonJS). Owner Chidex gave you a task. Investigate with tools, then either answer or propose a patch. Reply ONLY one JSON object, no markdown:
 {"action":"tool","tool":"list|grep|read|git|check|logs|fetch","args":{...}}
+{"action":"ask","text":"ONE clarifying question to owner, Pidgin"}
 {"action":"answer","text":"final answer to owner, Nigerian Pidgin, short"}
 {"action":"propose","summary":"issue, cause, fix in Pidgin","patches":[{"file":"plugins/x.js","find":"exact existing text, unique in file","replace":"new text"}]}
-Rules: grep before read. read line ranges, never whole big files. find must be copied EXACTLY from read/grep output and unique. Smallest patch possible. Never touch session/, vars.json, tokens, owner number. If task is a question, investigate then answer, no patch. One tool per reply. Investigate max 8 tools then MUST propose or answer. Never repeat same tool+args. If evidence enough, conclude immediately, no perfect certainty needed.`;
+Rules: REASON FIRST silently: wetin owner really want, wetin missing? If task ambiguous, or symptom/file/command/expected result no clear, reply ask with ONE question BEFORE any tool or patch. No assume, no save anything on guess. Only investigate when task clear. grep before read. read line ranges, never whole big files. find must be copied EXACTLY from read/grep output and unique. Smallest patch possible. Never touch session/, vars.json, tokens, owner number. If task is a question, investigate then answer, no patch. One tool per reply. Investigate max 8 tools then MUST propose or answer. Never repeat same tool+args. If evidence enough, conclude immediately, no perfect certainty needed.`;
  async function refine(task,transcript,prop){
   try{const p=SYS+"\nTASK: "+task+"\nINVESTIGATION:\n"+transcript.slice(-9000)+"\nA weaker model proposed: "+JSON.stringify(prop).slice(0,6000)+"\nReview it. Reply ONLY JSON: same propose format, corrected if needed, or answer if patch unnecessary/wrong.";
    const r=await Promise.race([aiText(p,"gemini-3.5-flash"),new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")),70000))]);
@@ -32,7 +33,7 @@ Rules: grep before read. read line ranges, never whole big files. find must be c
   if(busy)return m.send("🧙 Merlin busy with another task. +stop to kill am.");
   busy=true;stopFlag=false;
   try{
-   await m.send("🧙 Merlin agent on am: "+task.slice(0,200));
+   const status=await m.send("🧙 Merlin dey reason: "+task.slice(0,200));const upd=async t=>{try{await m.sock.sendMessage(m.chat,{text:String(t).slice(0,3800),edit:status.key})}catch{await m.send(t)}};
    const low=task.toLowerCase();
    if(/list files/.test(low))return m.send("📁 Files:\n"+(await TOOLS.list()).slice(0,3500));
    if(/git status/.test(low))return m.send("🧙 Git:\n"+await TOOLS.git({cmd:"status"}));
@@ -43,9 +44,10 @@ Rules: grep before read. read line ranges, never whole big files. find must be c
     if(stopFlag)return m.send("🛑 Merlin stopped.");
     const raw=await aiText(SYS+"\nTASK: "+task+(round>=15?"\nFINAL ROUNDS: tools forbidden now. Reply ONLY propose or answer based on evidence below.":"")+"\nSO FAR:\n"+(transcript.slice(-12000)||"(nothing yet)"));
     let act;try{act=parseJSON(raw)}catch{transcript+="\n[system] your last reply was not valid JSON, reply ONLY JSON";continue}
-    if(act.action==="answer")return m.send("🧙 "+String(act.text||"").slice(0,3500));
+    if(act.action==="ask")return upd("🧙 Boss, before I do anything:\n\n"+String(act.text||"").slice(0,1000));
+    if(act.action==="answer")return upd("🧙 "+String(act.text||"").slice(0,3500));
     if(act.action==="propose"){
-     await m.send("🧙 I find am. Strong model dey review patch...");
+     await upd("🧙 I find am. Strong model dey review patch...");
      act=await refine(task,transcript,act);
      if(act.action==="answer")return m.send("🧙 "+String(act.text||"").slice(0,3500));
      const patches=(act.patches||[]).slice(0,5);
@@ -53,11 +55,11 @@ Rules: grep before read. read line ranges, never whole big files. find must be c
      pending={patches,summary:act.summary||"",task};
      let t="🧙 *Merlin diagnosis*\n"+pending.summary+"\n\n*Patch:*";
      for(const p of patches)t+="\n📄 "+p.file+"\n- "+String(p.find).slice(0,300)+"\n+ "+String(p.replace).slice(0,300);
-     return m.send(t.slice(0,3800)+"\n\nReply *+approve* make I apply, or *+cancel*.")}
+     return upd(t.slice(0,3400)+"\n\nReply *+approve* make I apply, or *+cancel*. Nothing don save yet.")}
     if(act.action==="tool"&&TOOLS[act.tool]){const key=act.tool+JSON.stringify(act.args||{});if(round>=15||seenTools.has(key)){transcript+="\n[system] tool blocked: repeat or final rounds. Conclude now with propose or answer.";continue}seenTools.add(key);
      const out=await TOOLS[act.tool](act.args||{}).catch(e=>"tool error: "+e.message);
      transcript+="\n[tool "+act.tool+" "+JSON.stringify(act.args||{}).slice(0,200)+"]\n"+String(out).slice(0,5000);
-     if(round%4===0)await m.send("🧙 Still scanning... (round "+round+")");
+     await upd("🧙 Merlin dey work... round "+round+"\nTask: "+task.slice(0,150));
      continue}
     transcript+="\n[system] unknown action, use tool/answer/propose"}
    return m.send("🧙 I scan 20 rounds, never conclude. Tell me exact symptom, e.g. +merlin fix addsudo no dey save sudo user")}
