@@ -77,7 +77,7 @@ async function askAI(m,prompt){
   await m.sock.sendMessage(m.chat,{text:answer,edit:sent.key});
  }catch(e){
   await m.sock.sendMessage(m.chat,{text:"❌ "+e.message,edit:sent.key}).catch(()=>m.send("❌ "+e.message))}}
-for(const n of["openai","gpt","gemini","deepseek","llama","chatbot"])chidex({cmd:n,type:"ai"},async m=>askAI(m,m.args));
+for(const n of["openai","gpt","gemini","deepseek","llama"])chidex({cmd:n,type:"ai"},async m=>askAI(m,m.args));
 async function gifVideo(url){const r=await fetch(url);if(!r.ok)throw new Error("gif "+r.status);const gif="/tmp/fun-"+Date.now()+".gif",mp4=gif.replace(".gif",".mp4");fs.writeFileSync(gif,Buffer.from(await r.arrayBuffer()));await new Promise((res,rej)=>execFile("ffmpeg",["-y","-i",gif,"-movflags","faststart","-pix_fmt","yuv420p","-vf","scale=trunc(iw/2)*2:trunc(ih/2)*2",mp4],e=>e?rej(e):res()));const buf=fs.readFileSync(mp4);fs.unlink(gif,()=>{});fs.unlink(mp4,()=>{});return buf}
 async function waifuPic(m,k){const d=await getJson("https://nekos.best/api/v2/"+k);await m.sock.sendMessage(m.chat,{image:{url:d.results[0].url},caption:"✨ "+k},{quoted:m.msg})}
 chidex({cmd:"waifu",type:"anime"},async m=>waifuPic(m,"waifu"));
@@ -423,7 +423,7 @@ async function startBot(){
   const chat=msg.key.remoteJid;if(!chat||chat==="status@broadcast")return;
   const sender=msg.key.participantAlt||msg.key.remoteJidAlt||msg.key.participant||chat;
   if(global.__autoVV)global.__autoVV(sock,msg,chat,sender).catch(e=>console.log("AutoVV err",e.message));
-  const _b=msg.message.conversation||msg.message.extendedTextMessage?.text||msg.message.imageMessage?.caption||msg.message.videoMessage?.caption||"";if(global.__groupGuard)global.__groupGuard(sock,msg,chat,sender,_b).catch(e=>console.log("Guard err",e.message));
+  const _b=msg.message.conversation||msg.message.extendedTextMessage?.text||msg.message.imageMessage?.caption||msg.message.videoMessage?.caption||"";if(global.__chatbot)global.__chatbot(sock,msg,chat,sender,_b).catch(e=>console.log("Chatbot err",e.message));if(global.__groupGuard)global.__groupGuard(sock,msg,chat,sender,_b).catch(e=>console.log("Guard err",e.message));
   const body=msg.message.conversation||msg.message.extendedTextMessage?.text||msg.message.imageMessage?.caption||msg.message.videoMessage?.caption||"";
   if(!body)return;
   const isOwner=msg.key.fromMe||num(sender)===num(CONFIG.OWNER_NUMBER)||[sender,msg.key.participant,msg.key.participantAlt,msg.key.remoteJid,msg.key.remoteJidAlt].some(x=>x&&SUDO.includes(num(x)));

@@ -12,21 +12,21 @@ module.exports=(chidex,helpers)=>{
   const buf=Buffer.from(await r.arrayBuffer());
   await m.sock.sendMessage(m.chat,{video:buf,gifPlayback:true,caption,mentions:mentions(m)},{quoted:m.msg});
  }
- // FUN reactions via waifu.pics
+ // FUN reactions via nekos.best
  for(const [cmd,verb] of [["slap","slapped"],["hug","hugged"],["kiss","kissed"],["pat","patted"],["tickle","tickled"],["feed","fed"],["smug","is smug at"]]){
   chidex({cmd,type:"fun"},async m=>{
-   try{const d=await helpers.getJson("https://api.waifu.pics/sfw/"+cmd);
-    await gif(m,d.url,"✨ "+m.pushName+" "+verb+" "+targetName(m));
+   try{const d=await helpers.getJson("https://nekos.best/api/v2/"+cmd);
+    await gif(m,d.results[0].url,"✨ "+m.pushName+" "+verb+" "+targetName(m));
    }catch(e){await m.send("❌ "+e.message)}});
  }
- const animals={meow:"https://cataas.com/cat",woof:"https://dog.ceo/api/breeds/image/random",goose:"https://api.waifu.pics/sfw/happy",lizard:"https://nekos.life/api/v2/img/lizard",foxgirl:"https://nekos.life/api/v2/img/fox_girl",wallpaper:"https://api.waifu.pics/sfw/waifu",ngif:"https://api.waifu.pics/sfw/dance"};
+ const animals={woof:"https://dog.ceo/api/breeds/image/random",goose:"https://nekos.best/api/v2/happy",lizard:"https://nekos.life/api/v2/img/lizard",foxgirl:"https://nekos.life/api/v2/img/fox_girl",wallpaper:"https://nekos.best/api/v2/waifu",ngif:"https://nekos.best/api/v2/dance"};
  for(const [cmd,url] of Object.entries(animals)){
   chidex({cmd,type:"fun"},async m=>{
    try{
     let img=url;
     if(cmd==="woof")img=(await helpers.getJson(url)).message;
     else if(["lizard","foxgirl"].includes(cmd))img=(await helpers.getJson(url)).url;
-    else if(["goose","wallpaper","ngif"].includes(cmd))img=(await helpers.getJson(url)).url;
+    else if(["goose","wallpaper","ngif"].includes(cmd))img=(await helpers.getJson(url)).results[0].url;
     if(cmd==="ngif")return gif(m,img,"🎶 "+m.pushName+" dey dance");
     const r=await fetch(img,{headers:{"user-agent":"Mozilla/5.0"}});
     await m.sock.sendMessage(m.chat,{image:Buffer.from(await r.arrayBuffer()),caption:"✨ "+cmd},{quoted:m.msg});
@@ -99,6 +99,6 @@ module.exports=(chidex,helpers)=>{
   await m.send("▶️ Watch *"+m.args+"*\nCrunchyroll: https://www.crunchyroll.com/search?q="+encodeURIComponent(m.args)+"\nAniList: https://anilist.co/search/anime?search="+encodeURIComponent(m.args))});
  chidex({cmd:"animegif",type:"anime"},async m=>{
   const cat=["happy","dance","wave","wink","smile"].includes(m.args.trim())?m.args.trim():"happy";
-  try{const d=await helpers.getJson("https://api.waifu.pics/sfw/"+cat);
-   await gif(m,d.url,"🎌 "+cat);}catch(e){await m.send("❌ "+e.message)}});
+  try{const d=await helpers.getJson("https://nekos.best/api/v2/"+cat);
+   await gif(m,d.results[0].url,"🎌 "+cat);}catch(e){await m.send("❌ "+e.message)}});
 };

@@ -29,3 +29,11 @@ sudo.json
 *.bak
 *.bak-*
 .github_token
+autovv.json
+economy.json
+group-settings.json
+react.json
+chatbot.json
+notes.json
+cookies.txt
+missing.txt
