@@ -398,8 +398,8 @@ async function startBot(){
  const sock=makeWASocket({version,auth:state,logger:pino({level:"silent"}),printQRInTerminal:false,browser:state.creds.registered?["Ubuntu","Android","13"]:["Ubuntu","Chrome","20.0.04"]});const _send=sock.sendMessage.bind(sock);sock.sendMessage=async(...a)=>{const r=await _send(...a);if(r?.key?.id){botSent.add(r.key.id);fs.writeFileSync("bot-sent.json",JSON.stringify([...botSent].slice(-500)))}return r};
  sock.ev.on("creds.update",saveCreds);
  let pairTried=false;
- sock.ev.on("connection.update",async({connection,lastDisconnect})=>{
-  if(connection==="connecting"&&!sock.authState.creds.registered&&!pairTried){pairTried=true;try{await new Promise(r=>setTimeout(r,3000));console.log("\n🔑 PAIRING CODE:",await sock.requestPairingCode(num(CONFIG.BOT_NUMBER)),"\n")}catch(e){console.log("⚠️ Pairing code failed ("+(e.output?.statusCode||e.data||e.message)+")")}}
+ sock.ev.on("connection.update",async({connection,lastDisconnect,qr})=>{
+  if (qr&&!sock.authState.creds.registered...
   if(connection==="open"){sock.sendMessage(num(CONFIG.OWNER_NUMBER)+"@s.whatsapp.net",{text:"✅ *chidex connected!*\nPlugins: "+commands.length+"\nMode: "+MODE+"\nPrefix: "+prefixes().join(" ")+"\nSudo: "+SUDO.length}).catch(()=>{});console.log("✅ chidex connected! Plugins:",commands.length,"Mode:",MODE,"Sudo:",SUDO.length)}
   if(connection==="close"){const code=lastDisconnect?.error?.output?.statusCode;console.log("Connection closed:",code);if(code!==DisconnectReason.loggedOut&&code!==401&&code!==403)setTimeout(startBot,15000);else console.log("Logged out. Delete session and pair again.")}});
  sock.ev.on("group-participants.update",async({id,participants,action})=>{
