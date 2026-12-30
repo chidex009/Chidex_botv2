@@ -31,12 +31,17 @@ async function handleModeVote(sock,pollId,pollUpdates){
  }catch(e){console.log("MODE POLL ERR",e.message)}}
 const groupSet=j=>(SETTINGS[j]||={});
 let VARS=load("vars.json",{prefix:"+"});
+let USERNAMES=load("usernames.json",{});
+const respondName=()=>String(VARS.respond_name||"Merlin").trim()||"Merlin";
+const escRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+const nameRe=()=>new RegExp("^(?:merlin|"+escRe(respondName())+")\\b","i");
+const nameStripRe=()=>new RegExp("^(?:merlin|"+escRe(respondName())+")[\\s,:-]*","i");
 const prefixes=()=>{const v=String(VARS.prefix??"+").trim();if(["null","none","off",""].includes(v.toLowerCase()))return[""];if(v.startsWith("[")&&v.endsWith("]"))return[...new Set(v.slice(1,-1).replace(/[\s,]/g,"").split(""))].filter(Boolean);return[v]};
 const primaryPrefix=()=>prefixes()[0]??"+";
 const commands=[];
 function chidex(info,handler){commands.push({...info,handler})}
 const findCommand=n=>[...commands].reverse().find(c=>String(c.cmd).toLowerCase().split("|").includes(n));
-chidex({cmd:"setvar",type:"config",owner:true},async m=>{const i=m.args.indexOf("=");if(i<1)return m.send("Example:\n+setvar prefix=(\n+setvar prefix=[+.!]\n+setvar menu_image=https://example.com/pic.jpg\nCurrent prefix: "+prefixes().join(" "));const k=m.args.slice(0,i).trim().toLowerCase(),v=m.args.slice(i+1).trim();if(!v)return m.send("Value empty.");if(k==="menu_image"&&!/^https?:\/\//i.test(v)&&v!=="off")return m.send("menu_image must be picture URL:\n+setvar menu_image=https://example.com/pic.jpg\nOr +setvar menu_image=off");if(k==="menu_image"&&v==="off"){delete VARS[k];save("vars.json",VARS);return m.send("🖼️ Menu image removed.")}VARS[k]=v;save("vars.json",VARS);await m.send("*Config set successfully!*\n"+k+" = "+(/key|token|secret/.test(k)?v.slice(0,4)+"****"+v.slice(-4):v)+(k==="prefix"?"\nActive prefixes: "+(prefixes().join(" ")||"(none)"):""))});
+chidex({cmd:"setvar",type:"config",owner:true},async m=>{const i=m.args.indexOf("=");if(i<1)return m.send("Example:\n+setvar prefix=(\n+setvar prefix=[+.!]\n+setvar menu_image=https://example.com/pic.jpg\n+setvar respond_name=Jarvis\nCurrent respond_name: "+respondName()+"\nCurrent prefix: "+prefixes().join(" "));const k=m.args.slice(0,i).trim().toLowerCase(),v=m.args.slice(i+1).trim();if(!v)return m.send("Value empty.");if(k==="respond_name"&&!/^[A-Za-z][A-Za-z0-9 ]{0,19}$/.test(v))return m.send("respond_name must be name only, e.g. +setvar respond_name=Jarvis");if(k==="menu_image"&&!/^https?:\/\//i.test(v)&&v!=="off")return m.send("menu_image must be picture URL:\n+setvar menu_image=https://example.com/pic.jpg\nOr +setvar menu_image=off");if(k==="menu_image"&&v==="off"){delete VARS[k];save("vars.json",VARS);return m.send("🖼️ Menu image removed.")}VARS[k]=v;save("vars.json",VARS);await m.send("*Config set successfully!*\n"+k+" = "+(/key|token|secret/.test(k)?v.slice(0,4)+"****"+v.slice(-4):v)+(k==="prefix"?"\nActive prefixes: "+(prefixes().join(" ")||"(none)"):""))});
 chidex({cmd:"getvar",type:"config",owner:true},async m=>{const k=m.args.trim().toLowerCase();await m.send(k?k+" = "+(VARS[k]??"(not set)"):"Vars:\n"+Object.entries(VARS).map(([a,b])=>a+"="+b).join("\n"))});
 const num=v=>String(v||"").split("@")[0].split(":")[0].replace(/\D/g,"");
 const pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -99,11 +104,12 @@ chidex({cmd:"setsudo|addsudo|sudo",type:"config",owner:true},async m=>{const q=m
 chidex({cmd:"delsudo|removesudo|unsudo",type:"config",owner:true},async m=>{const q=m.msg.message?.extendedTextMessage?.contextInfo||{};const ids=[q.mentionedJidAlt?.[0],q.mentionedJid?.[0],q.participantAlt,q.participant].filter(Boolean).map(num);const n=num(m.args);if(n)ids.push(n);if(!ids.length)return m.send("Tag person: *+delsudo @user*");SUDO=SUDO.filter(x=>!ids.includes(x));saveSudo();await m.send("🗑️ Sudo removed: "+ids.join(", "))});
 chidex({cmd:"getsudo|listsudo",type:"config",owner:true},async m=>{if(!SUDO.length)return m.send("No sudo yet.");let changed=false;const out=[];for(const x of SUDO){let show=x;try{const pn=await m.sock.signalRepository?.lidMapping?.getPNForLID(x+"@lid");if(pn&&num(pn)!==x){show=num(pn);SUDO[SUDO.indexOf(x)]=show;changed=true}}catch{}out.push("• wa.me/"+show)}if(changed)saveSudo();await m.send("👑 Sudo:\n"+out.join("\n"))});
 chidex({cmd:"antidelete",type:"config",owner:true},async m=>{const s=groupSet(m.chat);s.antidelete=m.args.toLowerCase()!=="off";save("settings.json",SETTINGS);await m.send("🕵️ Anti-delete: *"+(s.antidelete?"ON":"OFF")+"*")});
+chidex({cmd:"username|setname|myname",type:"user",desc:"Set name bot go call you"},async m=>{const id=m.userId||num(m.sender);const v=(m.args||"").trim().replace(/\s+/g," ");const p=(prefixes()[0]||"+");if(!v)return m.send("👤 Bot dey call you: *"+m.pushName+"*\nChange am: *"+p+"username YourName*\nReset: *"+p+"username off*");if(/^(off|reset|clear)$/i.test(v)){delete USERNAMES[id];save("usernames.json",USERNAMES);return m.send("✅ Username reset. Bot go use your WhatsApp name now.")}if(v.length>25||/[@\n]/.test(v))return m.send("Name too long or invalid. Max 25 characters, no @.");USERNAMES[id]=v;save("usernames.json",USERNAMES);await m.send("✅ Done! Bot go dey call you *"+v+"* now.")});
 async function askAI(m,prompt){
  if(!prompt)return m.send("Ask question join am.");
  const sent=await m.send("🤖 Thinking...");
  try{
-  const answer=(await aiText("You are Merlin, AI assistant inside Chidex WhatsApp bot. The bot owner/creator is Chidex (also called Merlin). If asked who owns/created you or the bot, answer Chidex. Never claim Google, OpenAI, or Meta created/owns this bot. Reply naturally, Nigerian Pidgin if user uses it.\nUser: "+prompt)).slice(0,4000);
+  const answer=(await aiText("You are "+respondName()+", AI assistant inside Chidex WhatsApp bot. The bot owner/creator is Chidex (also called Merlin). If asked who owns/created you or the bot, answer Chidex. Never claim Google, OpenAI, or Meta created/owns this bot. Reply naturally, Nigerian Pidgin if user uses it. Address this user as "+(m.pushName||"User")+". Never call the user Chidex unless their name above is Chidex; Chidex is only the owner.\nUser: "+prompt)).slice(0,4000);
   await m.sock.sendMessage(m.chat,{text:answer,edit:sent.key});
  }catch(e){
   await m.sock.sendMessage(m.chat,{text:"❌ "+e.message,edit:sent.key}).catch(()=>m.send("❌ "+e.message))}}
@@ -278,8 +284,8 @@ async function queueEdit(m,clean,full,content,old=""){
   catch(e){
    if(old)fs.writeFileSync(full,old);else fs.mkdirSync("songs",{recursive:true});fs.copyFileSync(full,"songs/"+f);fs.unlinkSync(full);
    return m.send("❌ Syntax error, I rollback am.\n"+e.message.slice(0,500))}}
- return m.send("✅ Merlin don save *"+clean+"* ("+content.length+" chars). Backup: "+clean+".bak\nType *+restart* make e load.")}
-async function handleMerlin(m,prompt){if(global.__merlinAgent)return global.__merlinAgent(m,prompt);if(/^(hi|hello|hey|yo)[!. ]*$/i.test(prompt.trim()))return m.send("🧙 Yo Merlin, I dey. Wetin we dey build?");
+ return m.send("✅ "+respondName()+" don save *"+clean+"* ("+content.length+" chars). Backup: "+clean+".bak\nType *+restart* make e load.")}
+async function handleMerlin(m,prompt){if(global.__merlinAgent)return global.__merlinAgent(m,prompt);if(/^(hi|hello|hey|yo)[!. ]*$/i.test(prompt.trim()))return m.send("🧙 Yo, na "+respondName()+", I dey. Wetin we dey build?");
  const low=prompt.toLowerCase();
  if(/^(list|show) files?$/.test(low))
   return m.send("📁 Panel files:\n"+listFiles().map(f=>"• "+f).join("\n").slice(0,3500));
@@ -350,7 +356,7 @@ async function handleMerlin(m,prompt){if(global.__merlinAgent)return global.__me
   return queueEdit(m,clean,full,content,fs.existsSync(full)?fs.readFileSync(full,"utf8"):"")}
  match=prompt.match(/^scan\s+(\S+)$/i);
  if(match){
-  await m.send("🧙 Merlin dey scan...");
+  await m.send("🧙 "+respondName()+" dey scan...");
   const src=await getSource(match[1]);
   const cmds=[...src.matchAll(/(?:cmd|command|pattern)\s*[:=]\s*["'`]([^"'`]+)["'`]|case\s+["'`]([^"'`]+)["'`]/gi)].map(x=>(x[1]||x[2]||"").split("|")[0]).filter(Boolean);
   const imports=[...src.matchAll(/require\(["'`]([^"'`]+)["'`]\)|from\s+["'`]([^"'`]+)["'`]/g)].map(x=>x[1]||x[2]).filter(Boolean);
@@ -398,7 +404,7 @@ const fileMatch=prompt.match(/([\w./-]+\.(?:js|json|txt|md|html))\b/i);
   const{clean,full}=safePath(fileMatch[1]);
   const old=fs.existsSync(full)?fs.readFileSync(full,"utf8"):"";
   if(old.length>12000)return m.send("⚠️ "+clean+" too big ("+old.length+" chars), tell me plugin file instead.");
-  const sent=await m.send("🧙 Merlin dey do am...");
+  const sent=await m.send("🧙 "+respondName()+" dey do am...");
   const content=await aiText("Edit this file exactly as owner instructed. Return ONLY complete updated file, no markdown/explanation. Keep existing working code unless instruction says remove/replace.\nFILE: "+clean+"\nINSTRUCTION: "+prompt+"\nCURRENT:\n"+old);
   await m.sock.sendMessage(m.chat,{text:"🧙 Done, saving...",edit:sent.key}).catch(()=>{});
   return queueEdit(m,clean,full,content,old)}
@@ -496,7 +502,7 @@ async function startBot(){
   const body=msg.message.conversation||msg.message.extendedTextMessage?.text||msg.message.imageMessage?.caption||msg.message.videoMessage?.caption||"";
   if(!body)return;
   const isOwner=msg.key.fromMe||num(sender)===num(CONFIG.OWNER_NUMBER)||[sender,msg.key.participant,msg.key.participantAlt,msg.key.remoteJid,msg.key.remoteJidAlt].some(x=>x&&SUDO.includes(num(x)));
-  const m={sock,msg,chat,sender,body,isOwner,pushName:msg.pushName||"User",isGroup:chat.endsWith("@g.us"),args:"",
+  const m={sock,msg,chat,sender,body,isOwner,userId:([msg.key.participantAlt,msg.key.remoteJidAlt,sender].map(x=>num(x||"")).find(x=>x.length>=10)||num(sender)),pushName:USERNAMES[([msg.key.participantAlt,msg.key.remoteJidAlt,sender].map(x=>num(x||"")).find(x=>x.length>=10)||num(sender))]||msg.pushName||"User",isGroup:chat.endsWith("@g.us"),args:"",
    send:t=>sock.sendMessage(chat,{text:String(t)},{quoted:msg}),
    reply:t=>sock.sendMessage(chat,{text:String(t)},{quoted:msg}),
    react:e=>sock.sendMessage(chat,{react:{text:e,key:msg.key}}),
@@ -505,9 +511,9 @@ async function startBot(){
    progress:async t=>{const sent=await sock.sendMessage(chat,{text:t},{quoted:msg});return{key:sent.key,edit:x=>sock.sendMessage(chat,{text:x,edit:sent.key}).catch(()=>sock.sendMessage(chat,{text:x},{quoted:msg}))}}};
   if(botSent.has(msg.key.id))return;msgStore.set(msg.key.id,{chat,sender,body});
   if(msgStore.size>500)msgStore.delete(msgStore.keys().next().value);
-  if(REACTSTICKER.on&&(msg.key.fromMe||num(sender)===num(CONFIG.OWNER_NUMBER))&&!/^[+.!/]/.test(body.trim())&&!/^merlin\b/i.test(body.trim())&&fs.existsSync("react.webp"))await sock.sendMessage(chat,{sticker:fs.readFileSync("react.webp"),association:{type:"STICKER_ANNOTATION",parent:msg.key}}).catch(async e=>{console.log("STICKERREACT ERR",e.message);await sock.sendMessage(chat,{sticker:fs.readFileSync("react.webp")}).catch(()=>{})});
-  const q0=quotedInfo(msg);const botIds=[CONFIG.BOT_NUMBER,sock.user?.id,sock.user?.lid].map(num);const replyMerlin=String(VARS.merlinreply||"on").toLowerCase()!=="off"&&q0&&botSent.has(q0.id)&&!/^[+.!/]/.test(body.trim());if(isOwner&&(/^merlin\b/i.test(body.trim())||replyMerlin)){
-   let prompt=body.trim().replace(/^merlin[\s,:-]*/i,"").trim();
+  if(REACTSTICKER.on&&(msg.key.fromMe||num(sender)===num(CONFIG.OWNER_NUMBER))&&!/^[+.!/]/.test(body.trim())&&!nameRe().test(body.trim())&&fs.existsSync("react.webp"))await sock.sendMessage(chat,{sticker:fs.readFileSync("react.webp"),association:{type:"STICKER_ANNOTATION",parent:msg.key}}).catch(async e=>{console.log("STICKERREACT ERR",e.message);await sock.sendMessage(chat,{sticker:fs.readFileSync("react.webp")}).catch(()=>{})});
+  const q0=quotedInfo(msg);const botIds=[CONFIG.BOT_NUMBER,sock.user?.id,sock.user?.lid].map(num);const replyMerlin=String(VARS.merlinreply||"on").toLowerCase()!=="off"&&q0&&botSent.has(q0.id)&&!/^[+.!/]/.test(body.trim());if(isOwner&&(nameRe().test(body.trim())||replyMerlin)){
+   let prompt=body.trim().replace(nameStripRe(),"").trim();
    const q=quotedInfo(msg);
    if(!prompt&&!q)return m.send("Yes boss? Ask me anything. 🧙");
    if(q&&/^scan this$/i.test(prompt))

@@ -1,16 +1,18 @@
 const fs=require('fs'),path=require('path');
 const ROOT=path.join(__dirname,'..');
+const rname=()=>{try{return String(JSON.parse(fs.readFileSync(path.join(ROOT,'vars.json'),'utf8')).respond_name||'Merlin').trim()||'Merlin'}catch{return'Merlin'}};
+const nameRe=()=>new RegExp('^(?:merlin|'+rname().replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')\\b','i');
 let pending=null;
 const digits=s=>String(s||'').replace(/\D/g,'');
 const safe=p=>{const f=path.resolve(ROOT,p);return f.startsWith(ROOT)?f:null};
 module.exports={handle:async(m,{sock})=>{
  try{
   const body=m.message?.conversation||m.message?.extendedTextMessage?.text||'';
-  if(!/^merlin\b/i.test(body.trim()))return;
+  if(!nameRe().test(body.trim()))return;
   const sender=digits(m.key.participant||m.key.remoteJid);
   if(!m.key.fromMe&&sender!=='2347073456177')return;
   const send=t=>sock.sendMessage(m.key.remoteJid,{text:String(t).slice(0,3500)},{quoted:m});
-  const q=body.trim().replace(/^merlin\b/i,'').trim();
+  const q=body.trim().replace(nameRe(),'').replace(/^[\s,:-]+/,'').trim();
   const low=q.toLowerCase();
   if(low==='approve'){if(!pending)return send('Nothing pending.');const p=pending;pending=null;p();return send('✅ Approved and done.')}
   if(low==='cancel'){pending=null;return send('❌ Cancelled.')}
