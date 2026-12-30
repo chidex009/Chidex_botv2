@@ -33,7 +33,7 @@ Rules: REASON FIRST silently: wetin owner really want, wetin missing? If task am
   if(busy)return m.send("🧙 Merlin busy with another task. +stop to kill am.");
   busy=true;stopFlag=false;
   try{
-   const status=await m.send("🧙 Merlin dey reason: "+task.slice(0,200));const upd=async t=>{try{await m.sock.sendMessage(m.chat,{text:String(t).slice(0,3800),edit:status.key})}catch{await m.send(t)}};
+   const status=await m.send("🧙 Merlin dey reason: "+task.slice(0,200));const upd=async t=>{await m.send(String(t).slice(0,3800))};
    const low=task.toLowerCase();
    if(/list files/.test(low))return m.send("📁 Files:\n"+(await TOOLS.list()).slice(0,3500));
    if(/git status/.test(low))return m.send("🧙 Git:\n"+await TOOLS.git({cmd:"status"}));

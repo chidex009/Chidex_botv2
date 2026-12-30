@@ -1,5 +1,5 @@
 "use strict";
-const {default:makeWASocket,useMultiFileAuthState,DisconnectReason,downloadMediaMessage,fetchLatestBaileysVersion,Browsers}=require("@whiskeysockets/baileys");
+const {default:makeWASocket,useMultiFileAuthState,DisconnectReason,downloadMediaMessage,fetchLatestBaileysVersion,Browsers,getAggregateVotesInPollMessage}=require("@whiskeysockets/baileys");
 const pino=require("pino"),fs=require("fs"),path=require("path"),{execFile}=require("child_process");
 try{if(!process.env.GITHUB_TOKEN)process.env.GITHUB_TOKEN=fs.readFileSync(path.join(__dirname,'.github_token'),'utf8').trim()}catch{}
 const CONFIG={OWNER_NAME:"Merlin",BOT_NUMBER:process.env.BOT_NUMBER||"2347073456177",OWNER_NUMBER:process.env.OWNER_NUMBER||"2347073456177",VERSION:"v2.0.0",REACT:"⚡"};
@@ -10,14 +10,25 @@ let MODE=load("mode.json",{mode:"public"}).mode||"public";
 let SETTINGS=load("settings.json",{}),ECON=load("economy.json",{}),SUDO=load("sudo.json",[]);
 const saveSudo=()=>save("sudo.json",SUDO),msgStore=new Map();
 const setMode=m=>{MODE=m;save("mode.json",{mode:m})};
+const MODE_POLLS=new Map();
+async function handleModeVote(sock,pollId,pollUpdates){
+ const p=MODE_POLLS.get(pollId);if(!p)return;
+ try{const agg=getAggregateVotesInPollMessage({message:p.message,pollUpdates});
+  const win=agg.find(o=>o.voters?.length);if(!win)return;
+  const voter=win.voters[0];
+  const ok=pollUpdates.some(u=>u.pollUpdateMessageKey?.fromMe)||num(voter)===num(CONFIG.OWNER_NUMBER)||SUDO.includes(num(voter));
+  if(!ok)return;
+  setMode(win.name.toLowerCase());MODE_POLLS.delete(pollId);
+  await sock.sendMessage(p.chat,{text:"⚙️ Mode: *"+MODE.toUpperCase()+"*"});
+ }catch(e){console.log("MODE POLL ERR",e.message)}}
 const groupSet=j=>(SETTINGS[j]||={});
 let VARS=load("vars.json",{prefix:"+"});
-const prefixes=()=>{const v=String(VARS.prefix||"+").trim();if(v.startsWith("[")&&v.endsWith("]"))return[...new Set(v.slice(1,-1).replace(/[\s,]/g,"").split(""))].filter(Boolean);return v?[v]:["+"]};
-const primaryPrefix=()=>prefixes()[0]||"+";
+const prefixes=()=>{const v=String(VARS.prefix??"+").trim();if(["null","none","off",""].includes(v.toLowerCase()))return[""];if(v.startsWith("[")&&v.endsWith("]"))return[...new Set(v.slice(1,-1).replace(/[\s,]/g,"").split(""))].filter(Boolean);return[v]};
+const primaryPrefix=()=>prefixes()[0]??"+";
 const commands=[];
 function chidex(info,handler){commands.push({...info,handler})}
 const findCommand=n=>[...commands].reverse().find(c=>String(c.cmd).toLowerCase().split("|").includes(n));
-chidex({cmd:"setvar",type:"config",owner:true},async m=>{const i=m.args.indexOf("=");if(i<1)return m.send("Example:\n+setvar prefix=(\n+setvar prefix=[+.!]\n+setvar menu_image=https://example.com/pic.jpg\nCurrent prefix: "+prefixes().join(" "));const k=m.args.slice(0,i).trim().toLowerCase(),v=m.args.slice(i+1).trim();if(!v)return m.send("Value empty.");if(k==="menu_image"&&!/^https?:\/\//i.test(v)&&v!=="off")return m.send("menu_image must be picture URL:\n+setvar menu_image=https://example.com/pic.jpg\nOr +setvar menu_image=off");if(k==="menu_image"&&v==="off"){delete VARS[k];save("vars.json",VARS);return m.send("🖼️ Menu image removed.")}VARS[k]=v;save("vars.json",VARS);await m.send("*Config set successfully!*\n"+k+" = "+(/key|token|secret/.test(k)?v.slice(0,4)+"****"+v.slice(-4):v)+(k==="prefix"?"\nActive prefixes: "+prefixes().join(" "):""))});
+chidex({cmd:"setvar",type:"config",owner:true},async m=>{const i=m.args.indexOf("=");if(i<1)return m.send("Example:\n+setvar prefix=(\n+setvar prefix=[+.!]\n+setvar menu_image=https://example.com/pic.jpg\nCurrent prefix: "+prefixes().join(" "));const k=m.args.slice(0,i).trim().toLowerCase(),v=m.args.slice(i+1).trim();if(!v)return m.send("Value empty.");if(k==="menu_image"&&!/^https?:\/\//i.test(v)&&v!=="off")return m.send("menu_image must be picture URL:\n+setvar menu_image=https://example.com/pic.jpg\nOr +setvar menu_image=off");if(k==="menu_image"&&v==="off"){delete VARS[k];save("vars.json",VARS);return m.send("🖼️ Menu image removed.")}VARS[k]=v;save("vars.json",VARS);await m.send("*Config set successfully!*\n"+k+" = "+(/key|token|secret/.test(k)?v.slice(0,4)+"****"+v.slice(-4):v)+(k==="prefix"?"\nActive prefixes: "+(prefixes().join(" ")||"(none)"):""))});
 chidex({cmd:"getvar",type:"config",owner:true},async m=>{const k=m.args.trim().toLowerCase();await m.send(k?k+" = "+(VARS[k]??"(not set)"):"Vars:\n"+Object.entries(VARS).map(([a,b])=>a+"="+b).join("\n"))});
 const num=v=>String(v||"").split("@")[0].split(":")[0].replace(/\D/g,"");
 const pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -64,10 +75,10 @@ chidex({cmd:"owner",type:"bot"},async m=>m.send("👑 Owner: Merlin\nwa.me/"+CON
 chidex({cmd:"id|jid",type:"user"},async m=>m.send("👤 Sender: "+m.sender+"\n💬 Chat: "+m.chat));
 chidex({cmd:"private",type:"config",owner:true},async m=>{setMode("private");await m.send("🔒 PRIVATE mode.")});
 chidex({cmd:"public",type:"config",owner:true},async m=>{setMode("public");await m.send("🌍 PUBLIC mode.")});
-chidex({cmd:"mode",type:"config",owner:true},async m=>{const v=m.args.toLowerCase();if(v==="private"||v==="public"){setMode(v);return m.send("⚙️ Mode: *"+v.toUpperCase()+"*")}await m.send("⚙️ Current mode: *"+MODE.toUpperCase()+"*")});
-chidex({cmd:"setsudo|addsudo|sudo",type:"config",owner:true},async m=>{const q=m.msg.message?.extendedTextMessage?.contextInfo||{};const ids=[q.mentionedJidAlt?.[0],q.mentionedJid?.[0],q.participantAlt,q.participant].filter(Boolean).map(num).filter(x=>x.length>=10);const n=num(m.args);if(n.length>=10&&!q.mentionedJid?.length)ids.push(n);if(!ids.length)return m.send("Tag person or number: *+addsudo @user* or *+addsudo 2348012345678*");for(const id of ids)if(!SUDO.includes(id))SUDO.push(id);saveSudo();await m.send("✅ Sudo added: "+ids.map(x=>"@"+x).join(", ")+"\nMake dem test owner command like *+mode*")});
+chidex({cmd:"mode",type:"config",owner:true},async m=>{const v=m.args.toLowerCase();if(v==="private"||v==="public"){setMode(v);return m.send("⚙️ Mode: *"+v.toUpperCase()+"*")}const sent=await m.sock.sendMessage(m.chat,{poll:{name:"Toggle private/public mode",values:["private","public"],selectableCount:1}});MODE_POLLS.set(sent.key.id,{chat:m.chat,message:sent.message})});
+chidex({cmd:"setsudo|addsudo|sudo",type:"config",owner:true},async m=>{const q=m.msg.message?.extendedTextMessage?.contextInfo||{};const pick=q.mentionedJidAlt?.[0]||q.participantAlt||q.mentionedJid?.[0]||q.participant;const ids=pick?[num(pick)].filter(x=>x.length>=10):[];const n=num(m.args);if(n.length>=10&&!q.mentionedJid?.length)ids.push(n);if(!ids.length)return m.send("Tag person or number: *+addsudo @user* or *+addsudo 2348012345678*");for(const id of ids)if(!SUDO.includes(id))SUDO.push(id);saveSudo();await m.send("✅ Sudo added: "+ids.map(x=>"@"+x).join(", ")+"\nMake dem test owner command like *+mode*")});
 chidex({cmd:"delsudo|removesudo|unsudo",type:"config",owner:true},async m=>{const q=m.msg.message?.extendedTextMessage?.contextInfo||{};const ids=[q.mentionedJidAlt?.[0],q.mentionedJid?.[0],q.participantAlt,q.participant].filter(Boolean).map(num);const n=num(m.args);if(n)ids.push(n);if(!ids.length)return m.send("Tag person: *+delsudo @user*");SUDO=SUDO.filter(x=>!ids.includes(x));saveSudo();await m.send("🗑️ Sudo removed: "+ids.join(", "))});
-chidex({cmd:"getsudo|listsudo",type:"config",owner:true},async m=>m.send(SUDO.length?"👑 Sudo:\n"+SUDO.map(x=>"• wa.me/"+x).join("\n"):"No sudo yet."));
+chidex({cmd:"getsudo|listsudo",type:"config",owner:true},async m=>{if(!SUDO.length)return m.send("No sudo yet.");let changed=false;const out=[];for(const x of SUDO){let show=x;try{const pn=await m.sock.signalRepository?.lidMapping?.getPNForLID(x+"@lid");if(pn&&num(pn)!==x){show=num(pn);SUDO[SUDO.indexOf(x)]=show;changed=true}}catch{}out.push("• wa.me/"+show)}if(changed)saveSudo();await m.send("👑 Sudo:\n"+out.join("\n"))});
 chidex({cmd:"antidelete",type:"config",owner:true},async m=>{const s=groupSet(m.chat);s.antidelete=m.args.toLowerCase()!=="off";save("settings.json",SETTINGS);await m.send("🕵️ Anti-delete: *"+(s.antidelete?"ON":"OFF")+"*")});
 async function askAI(m,prompt){
  if(!prompt)return m.send("Ask question join am.");
@@ -165,8 +176,10 @@ function safePath(name){
  if(!full.startsWith(path.resolve(__dirname)))throw new Error("Outside panel folder no allowed.");
  return{clean,full}}
 async function aiText(prompt,model){
+ if(!/Output ONLY|Reply ONLY|propose JSON|TASK:|SYS|Return ONLY/i.test(prompt))prompt="Answer naturally like a knowledgeable human. No mention of AI, API or model. Use Nigerian Pidgin if the user uses Pidgin, otherwise clear simple English. Be direct and helpful.\n\n"+prompt;
  const K=n=>VARS[n]||process.env[n.toUpperCase()]||"";
  const providers={
+  abztech:{key:"free"},
   gemini:{key:K("gemini_api_key")||K("google_api_key")},
   openai:{key:K("openai_api_key"),url:"https://api.openai.com/v1/chat/completions",model:VARS.openai_model||"gpt-4o-mini"},
   deepseek:{key:K("deepseek_api_key"),url:"https://api.deepseek.com/chat/completions",model:VARS.deepseek_model||"deepseek-chat"},
@@ -176,6 +189,7 @@ async function aiText(prompt,model){
  if(!order.length)throw new Error("No AI key set. Use setvar gemini_api_key=... or openai_api_key=...");
  let lastErr;
  for(const name of order){const pr=providers[name];try{
+  if(name==="abztech"){const q=prompt.length>7000?prompt.slice(0,3500)+"\n...[trimmed]...\n"+prompt.slice(-3500):prompt;const r=await fetch("https://api-abztech.apps.mistral.run/ai/chatgpt?q="+encodeURIComponent(q),{headers:{"user-agent":"Mozilla/5.0"}});const d=await r.json().catch(()=>({}));const text=String(d.response||d.result||d.answer||"").trim();if(r.ok&&text)return text;throw new Error("abztech error "+r.status+": "+(d.message||"empty"))}
   if(name==="gemini"){const models=[...new Set([model||VARS.gemini_model||"gemini-3.5-flash-lite","gemini-2.5-flash","gemini-2.5-flash-lite","gemini-2.0-flash"])];let gErr;for(const gm of models){try{const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+gm+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":pr.key},body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error("Gemini "+gm+" error "+r.status+": "+(d.error?.message||"unknown"));const text=d.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("").trim();if(text)return text;throw new Error("Gemini "+gm+" return empty answer.")}catch(e){gErr=e;console.log("Gemini model failed:",gm,e.message);if(!/503|429|500|empty/.test(e.message))throw e;await new Promise(r=>setTimeout(r,2000))}}throw gErr}
   const models=name==="openrouter"?[...new Set([pr.model,"z-ai/glm-5.3:free","nvidia/nemotron-3.5-lightning:free","google/gemma-4-31b-it:free","prime-intellect/intellect-4:free","recursive/flint-v1.1:free"])]:[pr.model];let mErr;for(const mdl of models){try{const r=await fetch(pr.url,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+pr.key},body:JSON.stringify({model:mdl,messages:[{role:"user",content:prompt}]})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(name+" "+mdl+" error "+r.status+": "+(d.error?.message||"unknown"));const text=d.choices?.[0]?.message?.content?.trim();if(text)return text;throw new Error(name+" "+mdl+" empty")}catch(e){mErr=e;console.log("model failed:",e.message)}}throw mErr
  }catch(e){lastErr=e;console.log("AI provider failed:",name,e.message)}}
@@ -414,13 +428,14 @@ async function startBot(){
   if(!SETTINGS[id]?.welcome)return;
   for(const p of participants)await sock.sendMessage(id,{text:action==="add"?"👋 Welcome @"+num(p):"👋 @"+num(p)+" don leave.",mentions:[p]}).catch(()=>{})});
  sock.ev.on("messages.update",async updates=>{
-  for(const{key,update}of updates){
+  for(const{key,update}of updates){if(update?.pollUpdates?.length)await handleModeVote(sock,key.id,update.pollUpdates);
    if(update?.messageStubType!==1&&update?.message!==null)continue;
    const s=msgStore.get(key.id);if(!s||!SETTINGS[s.chat]?.antidelete)continue;
    await sock.sendMessage(s.chat,{text:"🕵️ *Anti-delete*\n@"+num(s.sender)+" deleted:\n\n"+s.body}).catch(()=>{})}});
  sock.ev.on("messages.upsert",async({messages,type})=>{messages.forEach(cacheMsg);
   if(type!=="notify")return;const msg=messages[0];if(!msg?.message)return;
   const chat=msg.key.remoteJid;if(!chat||chat==="status@broadcast")return;
+  if(msg.message.pollUpdateMessage){const pu=msg.message.pollUpdateMessage;await handleModeVote(sock,pu.pollCreationMessageKey?.id,[{pollUpdateMessageKey:msg.key,vote:pu.vote,senderTimestampMs:Number(msg.messageTimestamp||0)*1000}]);return}
   const sender=msg.key.participantAlt||msg.key.remoteJidAlt||msg.key.participant||chat;
   if(global.__autoVV)global.__autoVV(sock,msg,chat,sender).catch(e=>console.log("AutoVV err",e.message));
   const _b=msg.message.conversation||msg.message.extendedTextMessage?.text||msg.message.imageMessage?.caption||msg.message.videoMessage?.caption||"";if(global.__chatbot)global.__chatbot(sock,msg,chat,sender,_b).catch(e=>console.log("Chatbot err",e.message));if(global.__groupGuard)global.__groupGuard(sock,msg,chat,sender,_b).catch(e=>console.log("Guard err",e.message));
@@ -456,7 +471,7 @@ async function startBot(){
    const meta=await sock.groupMetadata(chat).catch(()=>null),me=meta?.participants.find(p=>num(p.id)===num(sender));
    if(!me?.admin){await sock.sendMessage(chat,{delete:msg.key}).catch(()=>{});await m.send("🛡️ @"+num(sender)+" links no allowed.");return}}
   if(m.isOwner&&body.trim().toLowerCase()==="chidex!"){for(const r of["💫","🥏","🚀","🪐",""]){await m.react(r).catch(()=>{});await new Promise(res=>setTimeout(res,300))}await m.send("_Active And Listening!_");return}
-const rawBody=body.trim();const usedPrefix=prefixes().sort((a,b)=>b.length-a.length).find(x=>rawBody.startsWith(x));if(!usedPrefix)return;const cmdBody=usedPrefix?rawBody.slice(usedPrefix.length).trimStart():rawBody;const match=cmdBody.match(/^([a-zA-Z][\w-]*)(?:\s+([\s\S]*))?$/);if(!match)return;m.prefix=usedPrefix||"";
+const rawBody=body.trim();const usedPrefix=prefixes().sort((a,b)=>b.length-a.length).find(x=>rawBody.startsWith(x));if(usedPrefix===undefined)return;const cmdBody=usedPrefix?rawBody.slice(usedPrefix.length).trimStart():rawBody;const match=cmdBody.match(/^([a-zA-Z][\w-]*)(?:\s+([\s\S]*))?$/);if(!match)return;m.prefix=usedPrefix||"";
   const command=findCommand(match[1].toLowerCase());if(!command)return;
   m.args=(match[2]||"").trim();
   if(MODE==="private"&&!isOwner)return;
