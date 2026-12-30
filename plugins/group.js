@@ -123,7 +123,7 @@ module.exports=(chidex)=>{
  reg("reset",async m=>{const s=gs(m.chat),t=target(m)[0];
   if(t&&s.warns){delete s.warns[t];save();return m.send("✅ Warn reset for @"+num(t))}
   s.warns={};save();await m.send("✅ All warns reset.")});
- toggle("events","events","👋 Events welcome/leave");
+ toggle("eventsold","events","👋 Events welcome/leave");
  toggle("akick","akick","🛡️ Antilink auto-kick");
  toggle("antigcstatus","antigcstatus","🛡️ Anti group-status mention");
  toggle("antibot","antibot","🛡️ Antibot");

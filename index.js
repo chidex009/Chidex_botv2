@@ -203,7 +203,6 @@ groupCmd("gdesc",async m=>{await m.sock.groupUpdateDescription(m.chat,m.args);aw
 for(const[cmd,action,label]of[["add","add","added"],["kick","remove","removed"],["promote","promote","promoted"],["demote","demote","demoted"]])
  groupCmd(cmd,async m=>{const t=target(m);if(!t)return m.send("Tag/reply person.");await m.sock.groupParticipantsUpdate(m.chat,[t],action);await m.send("✅ @"+num(t)+" "+label+".")});
 groupCmd("antilink",async m=>{const s=groupSet(m.chat);s.antilink=m.args.toLowerCase()!=="off";save("settings.json",SETTINGS);await m.send("🛡️ Antilink: *"+(s.antilink?"ON":"OFF")+"*")});
-groupCmd("events|welcome",async m=>{const s=groupSet(m.chat);s.welcome=m.args.toLowerCase()!=="off";save("settings.json",SETTINGS);await m.send("👋 Welcome: *"+(s.welcome?"ON":"OFF")+"*")});
 groupCmd("warn",async m=>{const t=target(m);if(!t)return m.send("Tag person.");const s=groupSet(m.chat);s.warns||={};s.warns[num(t)]=(s.warns[num(t)]||0)+1;save("settings.json",SETTINGS);await m.send("⚠️ @"+num(t)+" warning "+s.warns[num(t)]+"/3");if(s.warns[num(t)]>=3)await m.sock.groupParticipantsUpdate(m.chat,[t],"remove")});
 chidex({cmd:"ginfo",type:"group",group:true},async m=>{const meta=await m.sock.groupMetadata(m.chat);await m.send("👥 *"+meta.subject+"*\nMembers: "+meta.participants.length)});
 chidex({cmd:"join",type:"group",owner:true},async m=>{if(!(m.msg.key.fromMe||num(m.sender)===num(CONFIG.OWNER_NUMBER)))return m.send("⛔ Owner alone fit use this command, sudo no reach.");await m.sock.groupAcceptInvite(m.args.split("/").pop());await m.send("✅ Joined.")});
@@ -463,10 +462,9 @@ async function startBot(){
   if (qr&&!sock.authState.creds.registered&&!pairTried){pairTried=true;try{console.log("\n🔑 PAIRING CODE:",await sock.requestPairingCode(num(CONFIG.BOT_NUMBER)),"\n")}catch(e){console.log("⚠️ Pairing code failed:",e.message,e.data,e.output?.statusCode)}}
   if(connection==="open"){sock.sendMessage(num(CONFIG.OWNER_NUMBER)+"@s.whatsapp.net",{text:"✅ *chidex connected!*\nPlugins: "+commands.length+"\nMode: "+MODE+"\nPrefix: "+prefixes().join(" ")+"\nSudo: "+SUDO.length}).catch(()=>{});console.log("✅ chidex connected! Plugins:",commands.length,"Mode:",MODE,"Sudo:",SUDO.length)}
   if(connection==="close"){const code=lastDisconnect?.error?.output?.statusCode;console.log("Connection closed:",code);if(code!==DisconnectReason.loggedOut&&code!==401&&code!==403)setTimeout(startBot,15000);else console.log("Logged out. Delete session and pair again.")}});
- sock.ev.on("group-participants.update",async({id,participants,action})=>{
-  if(global.__groupEvents)global.__groupEvents(sock,id,participants,action).catch(()=>{});
-  if(!SETTINGS[id]?.welcome)return;
-  for(const p of participants)await sock.sendMessage(id,{text:action==="add"?"👋 Welcome @"+num(p):"👋 @"+num(p)+" don leave.",mentions:[p]}).catch(()=>{})});
+ sock.ev.on("group-participants.update",async({id,participants,action,author})=>{
+  if(global.__groupEvents)global.__groupEvents(sock,id,participants,action,author).catch(()=>{});
+});
  sock.ev.on("messages.update",async updates=>{
   for(const{key,update}of updates){if(update?.pollUpdates?.length)await handleModeVote(sock,key.id,update.pollUpdates);
    if(update?.messageStubType!==1&&update?.message!==null)continue;
