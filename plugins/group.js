@@ -4,7 +4,7 @@ const FILE="group-settings.json";
 let S={};try{S=JSON.parse(fs.readFileSync(FILE,"utf8"))}catch{}
 const save=()=>fs.writeFileSync(FILE,JSON.stringify(S,null,1));
 const gs=c=>S[c]||(S[c]={});
-const num=x=>String(x||"").replace(/\D/g,"");
+const num=x=>String(x||"").split("@")[0].split(":")[0].replace(/\D/g,"");
 const spam=new Map();const yap=new Map();
 function target(m){
  const ctx=m.msg.message?.extendedTextMessage?.contextInfo;
@@ -19,6 +19,7 @@ global.__groupGuard=async(sock,msg,chat,sender,body)=>{
  if(!chat.endsWith("@g.us")||msg.key.fromMe)return;
  const s=S[chat];if(!s)return;
  const del=()=>sock.sendMessage(chat,{delete:msg.key}).catch(()=>{});
+ if(s.mutedUsers){const exp=s.mutedUsers[num(sender)];if(exp){if(exp===true||exp>Date.now())return del();delete s.mutedUsers[num(sender)];save()}}
  const kick=()=>sock.groupParticipantsUpdate(chat,[sender],"remove").catch(()=>{});
  if(msg.message?.groupStatusMentionMessage&&s.antigcstatus)return del();
  if(s.antitag&&(msg.message?.extendedTextMessage?.contextInfo?.mentionedJid?.length||0)>5)return del();
@@ -55,9 +56,13 @@ module.exports=(chidex)=>{
   const t=target(m);if(!t.length)return m.send("Tag/reply person or give number.");
   if(!(await botAdmin(m,mt)))return m.send("⛔ Make bot admin first.");
   await m.sock.groupParticipantsUpdate(m.chat,t,action);
-  await m.send(label+" "+t.map(x=>"@"+num(x)).join(" "),);
+  const done=action==="promote"?"promoted":action==="demote"?"demoted":null;await m.sock.sendMessage(m.chat,{text:done?t.map(x=>"_*\u2713 @"+num(x)+" "+done+"*_").join("\n"):label+" "+t.map(x=>"@"+num(x)).join(" "),mentions:t},{quoted:m.msg});
  };
  reg("add",part("add","✅ Added"));
+ reg("dbgadmin",async(m,mt)=>{const me=m.sock.user;const admins=mt.participants.filter(x=>x.admin).map(x=>"id="+x.id+" lid="+x.lid+" pn="+x.phoneNumber+" admin="+x.admin).join("\n");await m.send("ME id="+me?.id+"\nME lid="+me?.lid+"\nADMINS:\n"+admins)},{admin:false});
+ reg("mute-user|muteuser",async(m,mt)=>{const t=target(m)[0];if(!t)return m.send("Reply/tag person: .mute-user @x 20m");const tm=m.args.match(/(\d+)\s*(s|m|h|d)\b/i);const ms=tm?tm[1]*{s:1e3,m:6e4,h:36e5,d:864e5}[tm[2].toLowerCase()]:0;const exp=ms?Date.now()+ms:true;const part=mt.participants.find(x=>num(x.id)===num(t)||num(x.lid)===num(t));const ids=[...new Set([num(t),num(part?.id),num(part?.lid)].filter(Boolean))];const st=gs(m.chat);st.mutedUsers=st.mutedUsers||{};ids.forEach(id=>st.mutedUsers[id]=exp);save();await m.send("🔇 @"+num(t)+" muted"+(ms?" for "+tm[1]+tm[2].toLowerCase():" permanently")+". Any message go delete.",{mentions:[t]})});
+ reg("unmute-user|unmuteuser",async(m,mt)=>{const t=target(m)[0];if(!t)return m.send("Reply/tag person: .unmute-user @x");const part=mt.participants.find(x=>num(x.id)===num(t)||num(x.lid)===num(t));const st=gs(m.chat);st.mutedUsers=st.mutedUsers||{};[num(t),num(part?.id),num(part?.lid)].filter(Boolean).forEach(id=>delete st.mutedUsers[id]);save();await m.send("🔊 @"+num(t)+" unmuted.",{mentions:[t]})});
+ reg("muted|mutelist",async m=>{const st=gs(m.chat),now=Date.now(),list=Object.entries(st.mutedUsers||{}).filter(([,e])=>e===true||e>now);await m.send(list.length?"🔇 Muted:\n"+list.map(([id,e])=>"• "+id+(e===true?" (permanent)":" ("+Math.ceil((e-now)/60000)+"m left)")).join("\n"):"🔊 Nobody muted.")},{admin:false});
  reg("kick",part("remove","✅ Kicked"));
  reg("tkick",part("remove","✅ Kicked"));
  reg("kickr",part("remove","✅ Kicked"));

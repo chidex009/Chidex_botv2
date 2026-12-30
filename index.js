@@ -11,14 +11,22 @@ let SETTINGS=load("settings.json",{}),ECON=load("economy.json",{}),SUDO=load("su
 const saveSudo=()=>save("sudo.json",SUDO),msgStore=new Map();
 const setMode=m=>{MODE=m;save("mode.json",{mode:m})};
 const MODE_POLLS=new Map();
+const __thumbCache=new Map();
+async function __thumb(url){if(!url)return undefined;if(__thumbCache.has(url))return __thumbCache.get(url);
+ try{const r=await fetch(url,{signal:AbortSignal.timeout(4000)});if(!r.ok)return undefined;const b=Buffer.from(await r.arrayBuffer());__thumbCache.set(url,b);return b}catch{return undefined}}
+async function uiPoll(sock,chat,quoted,title,options,action,ownerOnly=true){
+ const sent=await sock.sendMessage(chat,{poll:{name:title,values:options,selectableCount:1}},{quoted});
+ MODE_POLLS.set(sent.key.id,{message:sent.message,chat,action,ownerOnly});return sent}
 async function handleModeVote(sock,pollId,pollUpdates){
  const p=MODE_POLLS.get(pollId);if(!p)return;
  try{const agg=getAggregateVotesInPollMessage({message:p.message,pollUpdates});
   const win=agg.find(o=>o.voters?.length);if(!win)return;
   const voter=win.voters[0];
-  const ok=pollUpdates.some(u=>u.pollUpdateMessageKey?.fromMe)||num(voter)===num(CONFIG.OWNER_NUMBER)||SUDO.includes(num(voter));
+  const ok=p.ownerOnly===false||pollUpdates.some(u=>u.pollUpdateMessageKey?.fromMe)||num(voter)===num(CONFIG.OWNER_NUMBER)||SUDO.includes(num(voter));
   if(!ok)return;
-  setMode(win.name.toLowerCase());MODE_POLLS.delete(pollId);
+  MODE_POLLS.delete(pollId);
+  if(p.action)return await p.action(win.name,voter);
+  setMode(win.name.toLowerCase());
   await sock.sendMessage(p.chat,{text:"⚙️ Mode: *"+MODE.toUpperCase()+"*"});
  }catch(e){console.log("MODE POLL ERR",e.message)}}
 const groupSet=j=>(SETTINGS[j]||={});
@@ -33,17 +41,27 @@ chidex({cmd:"getvar",type:"config",owner:true},async m=>{const k=m.args.trim().t
 const num=v=>String(v||"").split("@")[0].split(":")[0].replace(/\D/g,"");
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const uptime=()=>{let s=Math.floor((Date.now()-START)/1000),d=Math.floor(s/86400);s%=86400;let h=Math.floor(s/3600);s%=3600;let m=Math.floor(s/60);return d+" day "+h+" hours "+m+" minutes "+(s%60)+" seconds"};
-async function getJson(u){const r=await fetch(u,{headers:{"user-agent":"Mozilla/5.0"}});if(!r.ok)throw new Error("API error "+r.status);return r.json()}
+async function getJson(u){const r=await fetch(u,{headers:{"user-agent":"ChidexBot/1.0 (+https://github.com/chidex009/Chidex_bot)"}});if(!r.ok)throw new Error("API error "+r.status);return r.json()}
 function target(m){const q=m.msg.message?.extendedTextMessage?.contextInfo;if(q?.mentionedJid?.[0])return q.mentionedJid[0];if(q?.participant)return q.participant;const n=num(m.args);return n?n+"@s.whatsapp.net":null}
 const TMP=path.join(__dirname,"tmp");if(!fs.existsSync(TMP))fs.mkdirSync(TMP);
+async function abzYT(m,url,audio){
+ if(url.startsWith("ytsearch")){const id=await new Promise((res,rej)=>execFile("./yt-dlp",["--flat-playlist","--print","id",url],{timeout:60000},(e,o)=>o&&o.trim()?res(o.trim().split("\n")[0]):rej(e||new Error("no result"))));url="https://youtube.com/watch?v="+id}
+ const d=await getJson("https://api-abztech.apps.mistral.run/download/"+(audio?"ytmp3":"ytdl")+"?url="+encodeURIComponent(url));
+ const link=d.downloadUrl||d.url;if(!link)throw new Error("abztech no return link");
+ const r=await fetch(link);if(!r.ok)throw new Error("abztech file "+r.status);
+ let buffer=Buffer.from(await r.arrayBuffer());
+ if(buffer.length>90*1024*1024)throw new Error("File too big");
+ if(!audio&&buffer.length>15*1024*1024){const inp="/tmp/abz-"+Date.now()+".mp4",outp=inp.replace(".mp4","-c.mp4");fs.writeFileSync(inp,buffer);await new Promise((res,rej)=>execFile("ffmpeg",["-y","-i",inp,"-vf","scale='min(854,iw)':-2","-c:v","libx264","-crf","28","-preset","veryfast","-c:a","aac","-b:a","96k","-movflags","+faststart",outp],{timeout:300000},e=>e?rej(e):res()));buffer=fs.readFileSync(outp);fs.unlink(inp,()=>{});fs.unlink(outp,()=>{});console.log("compressed to",(buffer.length/1048576).toFixed(1)+"MB")}
+ await m.sock.sendMessage(m.chat,audio?{audio:buffer,mimetype:"audio/mpeg",fileName:(d.title||"chidex")+".mp3"}:{video:buffer,mimetype:"video/mp4",caption:"❦ *VIDEO DETAILS* ❦\n\n➳ *VIDEO URL:* "+url+"\n➳ *TITLE:* "+(d.title||"n/a")+"\n➳ *DURATION:* "+(d.duration||"n/a")+"\n➳ *VIEWS:* "+(d.views||"n/a")+"\n➳ *DATE UPLOADED:* "+(d.uploadDate||d.date||"n/a")+"\n\nDownloaded by *chidex*"},{quoted:m.msg})}
 async function downloadMedia(m,url,audio=false){
  if(!url)return m.send(audio?"Example: *,play Asake Lonely At The Top*":"Send link join am.");
- if(!/^https?:\/\//i.test(url)){if(!audio)return m.send("Send link join am.");url="scsearch10:"+url}
+ if(!/^https?:\/\//i.test(url)&&!/^(ytsearch|scsearch)/.test(url)){if(!audio)return m.send("Send link join am.");url="scsearch10:"+url}
  await m.send(audio?"🎵 Downloading audio...":"⏳ Downloading...");
+ if(/youtube\.com|youtu\.be|ytsearch/.test(url)){try{await abzYT(m,url,audio);return}catch(e){console.log("abztech failed:",e.message)}}
  const id=Date.now()+Math.floor(Math.random()*9999),out=path.join(TMP,id+".%(ext)s");
  const args=audio?["-i","--max-downloads","1","-x","--audio-format","mp3","-o",out,url]:["-f","best[ext=mp4]/best","--no-playlist","--max-filesize","90M","-o",out,url];
  if(fs.existsSync("cookies.txt"))args.splice(args.length-1,0,"--cookies","cookies.txt");
- try{await new Promise((res,rej)=>execFile("./yt-dlp",args,{maxBuffer:20971520},(e,o,err)=>fs.readdirSync(TMP).some(x=>x.startsWith(id+"."))?res(o):e?rej(new Error((err||e.message||"").slice(-400))):res(o)));
+ try{await new Promise((res,rej)=>execFile("./yt-dlp",args,{maxBuffer:20971520,timeout:180000},(e,o,err)=>fs.readdirSync(TMP).some(x=>x.startsWith(id+"."))?res(o):e?rej(new Error((err||e.message||"").slice(-400))):res(o)));
  const f=fs.readdirSync(TMP).find(x=>x.startsWith(id+"."));if(!f)throw new Error("File no show.");
  const full=path.join(TMP,f),buffer=fs.readFileSync(full);
  await m.sock.sendMessage(m.chat,audio?{audio:buffer,mimetype:"audio/mpeg",fileName:"chidex.mp3"}:{video:buffer,caption:"✅ Downloaded by *chidex*"},{quoted:m.msg});
@@ -57,7 +75,7 @@ chidex({cmd:"menu|help",type:"help"},async m=>{
  else{const seen=new Set();t+="\n\n ┏ CATEGORIES ┓\n┍   ─┉─ • ─┉─    ┑";for(const[type,list]of Object.entries(types)){const n=[...new Set(list.map(c=>String(c.cmd).split("|")[0]))].filter(x=>!seen.has(x)&&seen.add(x)).length;if(n)t+="\n│ +menu "+type+" ("+n+")"}t+="\n┕    ─┉─ • ─┉─   ┙"}
  const cap=t+"\n\nTip: +list for all commands, +menu [category]";const img=/^https?:\/\//i.test(VARS.menu_image||"")?{url:VARS.menu_image}:fs.existsSync("menu.jpg")?fs.readFileSync("menu.jpg"):null;if(img){try{await m.sock.sendMessage(m.chat,{image:img,caption:cap.slice(0,1000)},{quoted:m.msg});if(cap.length>1000)await m.send(cap.slice(1000));return}catch{}}await m.send(cap)});
 chidex({cmd:"list",type:"help"},async m=>{const types={};for(const c of commands)(types[c.type||"misc"]||=[]).push(c);const seen=new Set();let t="```┌────═━┈ chidex ┈━═────┐\n ✇ ▸ Owner: Merlin\n ✇ ▸ User: "+(m.pushName||"User")+"\n ✇ ▸ Plugins: "+commands.length+"\n ✇ ▸ Uptime: "+uptime()+"\n ✇ ▸ Memory: "+(process.memoryUsage().rss/1048576).toFixed(1)+" MB\n ✇ ▸ Version: v2.0.0\n ✇ ▸ Platform: "+(process.env.P_SERVER_UUID?"pterodactyl(panel)":process.platform)+"\n└───────═━┈┈━═──────┘```";for(const[type,list]of Object.entries(types)){const names=[...new Set(list.map(c=>String(c.cmd).split("|")[0]))].filter(n=>!seen.has(n)&&seen.add(n));if(names.length)t+="\n\n ┏ "+type.toUpperCase()+" ┓\n┍   ─┉─ • ─┉─    ┑\n"+names.map(n=>"│ +"+n).join("\n")+"\n┕    ─┉─ • ─┉─   ┙"}await m.send(t+"\n\nTip: Use +menu [category]")});
-chidex({cmd:"alive|bot",type:"bot"},async m=>m.send("✅ *chidex is alive!*\nMode: *"+MODE+"*\nUptime: "+uptime()));
+chidex({cmd:"alive|bot",type:"bot"},async m=>m.card("✅ CHIDEX IS ALIVE","✅ *chidex is alive!*\nMode: *"+MODE+"*\nUptime: "+uptime(),"https://github.com/chidex009/Chidex_botv2","https://github.com/chidex009.png"));
 chidex({cmd:"uptime|runtime",type:"bot"},async m=>m.send(`\`\`\`╔════════════════════════╗
 ╠ 🤖 Chidex RUNTIME Status     ╣
 ╠════════════════════════╝
@@ -71,8 +89,9 @@ chidex({cmd:"uptime|runtime",type:"bot"},async m=>m.send(`\`\`\`╔════�
 ╠
 ╠ ✨ Bot is running smoothly!
 ╚════════════════════════\`\`\``));
-chidex({cmd:"owner",type:"bot"},async m=>m.send("👑 Owner: Merlin\nwa.me/"+CONFIG.OWNER_NUMBER));
+chidex({cmd:"owner",type:"bot"},async m=>m.card("👑 OWNER — MERLIN","👑 Owner: *Merlin*\nTap card to chat 👇","https://wa.me/"+CONFIG.OWNER_NUMBER,"https://github.com/chidex009.png"));
 chidex({cmd:"id|jid",type:"user"},async m=>m.send("👤 Sender: "+m.sender+"\n💬 Chat: "+m.chat));
+chidex({cmd:"merlinreply|autoblock",type:"config",owner:true},async m=>{const k=m.body.trim().replace(/^[+.!/]/,"").split(/\s/)[0].toLowerCase();const v=m.args.toLowerCase();if(v!=="on"&&v!=="off")return m.send("Use *+"+k+" on* or *+"+k+" off* (current: "+(VARS[k]||(k==="merlinreply"?"on":"off"))+")");VARS[k]=v;save("vars.json",VARS);await m.send((k==="merlinreply"?"🧙 MerlinReply":"🚫 AutoBlock")+": *"+v.toUpperCase()+"*")});
 chidex({cmd:"private",type:"config",owner:true},async m=>{setMode("private");await m.send("🔒 PRIVATE mode.")});
 chidex({cmd:"public",type:"config",owner:true},async m=>{setMode("public");await m.send("🌍 PUBLIC mode.")});
 chidex({cmd:"mode",type:"config",owner:true},async m=>{const v=m.args.toLowerCase();if(v==="private"||v==="public"){setMode(v);return m.send("⚙️ Mode: *"+v.toUpperCase()+"*")}const sent=await m.sock.sendMessage(m.chat,{poll:{name:"Toggle private/public mode",values:["private","public"],selectableCount:1}});MODE_POLLS.set(sent.key.id,{chat:m.chat,message:sent.message})});
@@ -102,19 +121,40 @@ for(const act of Object.keys(ACT))chidex({cmd:act,type:"fun"},async m=>{
  const text=t?"@"+num(m.sender)+" "+ACT[act]+" @"+num(t)+" 😂":m.pushName+" dey "+act+" everybody 😂";
  const opt={quoted:m.msg};
  if(url){try{await m.sock.sendMessage(m.chat,{video:await gifVideo(url),mimetype:"video/mp4",caption:text,mentions:[m.sender,t].filter(Boolean)},opt)}catch(e){console.log("FUN GIF ERR",act,e.message);await m.sock.sendMessage(m.chat,{image:{url},caption:text,mentions:[m.sender,t].filter(Boolean)},opt).catch(e=>console.log("FUN IMG ERR",e.message))}}else await m.send(text)});
-chidex({cmd:"joke",type:"fun"},async m=>{const d=await getJson("https://official-joke-api.appspot.com/random_joke");await m.send(d.setup+"\n\n"+d.punchline)});
+const JOKES=[
+"Why NEPA no dey ever surprise Lagos people?\n\nBecause dem don already buy generator before dem move enter house 😂",
+"Danfo conductor shout: 'Oshodi! Oshodi! Enter with your change o!'\n\nPassenger enter with 1000 naira. Conductor look am: 'You wan buy the bus?' 😂",
+"My guy say e dey do fasting.\n\nBy 12pm e don chop meat pie, egg roll, and still dey ask if suya don ready 😂",
+"Why garri na king for hostel?\n\nBecause whether you get money or not, garri go still dey loyal 😂",
+"Lagos traffic teach me patience pass church.\n\nYou fit leave house 6am, reach office, na still morning devotion you miss 😂",
+"Generator mechanic be like doctor.\n\nE go listen small, shake head, come say: 'Na the carburetor, bring 15k' 😂",
+"Why Nigerian mum no need CCTV?\n\nShe fit hear biscuit wrapper from 3 rooms away 😂",
+"POS agent for area don turn bank manager.\n\n'No network' na im own way to say bank don close 😂",
+"My friend buy iPhone 15, but na 2k power bank e dey use charge am.\n\nBalance for life 😂",
+"Why suya man no dey fear competition?\n\nBecause nobody fit copy that pepper mix 😂",
+"Rain fall for Lagos small, road don turn swimming pool.\n\nDanfo driver still dey shout: 'Enter, na shortcut!' 😂",
+"Nigerian wedding rice different.\n\nEven if you don chop for house, party jollof go still call your name 😂",
+"Why tailor dey always say 'come tomorrow'?\n\nBecause tomorrow na im own calendar, no be your own 😂",
+"Area boys hail you: 'Chairman!'\n\nJust know say your pocket don enter meeting 😂",
+"Why exam hall quiet pass library?\n\nNa there everybody dey pray make wetin dem read show 😂",
+"Fuel station attendant ask: 'How much?'\n\nI say 2k. E look meter, look me, shake head like say na condolence 😂",
+"My neighbour generator loud sotey NEPA bring light, we no notice.\n\nNa when fuel finish we know 😂",
+"Why Nigerian parents dey keep nylon bag inside nylon bag?\n\nNa national reserve be that 😂",
+"Okada man say: 'Hold me well o.'\n\nNext thing, una don dey fly like action film 😂",
+"Why indomie na emergency food?\n\n2 minutes for pack, but hunger go make am be like 2 hours 😂"];
+chidex({cmd:"joke",type:"fun"},async m=>{await m.send("😂 *Nigerian Joke*\n\n"+JOKES[Math.floor(Math.random()*JOKES.length)])});
 chidex({cmd:"wyr",type:"fun"},async m=>m.send(pick(["Would you rather get ₦10m now or ₦100m in 5 years?","Would you rather fly or become invisible?"])));
 for(const[cmd,audio]of[["tiktok|tt",0],["instagram|insta|ig",0],["youtube|yt|ytv",0],["ytmp3|yta|play|mp3",1],["facebook|fb",0],["twitter|x",0],["download|dl|autodl",0]])
  chidex({cmd,type:"downloader"},async m=>downloadMedia(m,m.args,!!audio));
 chidex({cmd:"calc",type:"utilities"},async m=>{if(!/^[\d+\-*/().\s%]+$/.test(m.args))return m.send("Example: *+calc 25*4*");await m.send("🧮 "+m.args+" = "+Function('"use strict";return('+m.args+")")())});
 chidex({cmd:"define",type:"utilities"},async m=>{const d=await getJson("https://api.dictionaryapi.dev/api/v2/entries/en/"+encodeURIComponent(m.args));await m.send("📖 *"+d[0].word+"*\n"+d[0].meanings[0].definitions[0].definition)});
-chidex({cmd:"wiki",type:"utilities"},async m=>{const d=await getJson("https://en.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(m.args.replace(/ /g,"_")));await m.send("📚 *"+d.title+"*\n"+d.extract)});
+chidex({cmd:"wiki",type:"utilities"},async m=>{const d=await getJson("https://en.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(m.args.replace(/ /g,"_")));await m.card("📚 "+d.title,"📚 *"+d.title+"*\n"+d.extract,d.content_urls?.desktop?.page,d.thumbnail?.source)});
 chidex({cmd:"weather",type:"utilities"},async m=>{
  const g=await getJson("https://geocoding-api.open-meteo.com/v1/search?name="+encodeURIComponent(m.args||"Abuja")+"&count=1");
  if(!g.results?.[0])return m.send("City no show.");const p=g.results[0];
  const w=await getJson("https://api.open-meteo.com/v1/forecast?latitude="+p.latitude+"&longitude="+p.longitude+"&current=temperature_2m,relative_humidity_2m,wind_speed_10m");
- await m.send("🌦️ *"+p.name+", "+p.country+"*\nTemp: "+w.current.temperature_2m+"°C\nHumidity: "+w.current.relative_humidity_2m+"%\nWind: "+w.current.wind_speed_10m+" km/h")});
-chidex({cmd:"bible",type:"utilities"},async m=>{const d=await getJson("https://bible-api.com/"+encodeURIComponent(m.args||"john 3:16"));await m.send("✝️ *"+d.reference+"*\n"+d.text.trim())});
+ await m.card("🌦️ "+p.name+", "+p.country,"🌦️ *"+p.name+", "+p.country+"*\n🌡️ Temp: "+w.current.temperature_2m+"°C\n💧 Humidity: "+w.current.relative_humidity_2m+"%\n💨 Wind: "+w.current.wind_speed_10m+" km/h","https://open-meteo.com")});
+chidex({cmd:"bible",type:"utilities"},async m=>{const d=await getJson("https://bible-api.com/"+encodeURIComponent(m.args||"john 3:16"));await m.card("✝️ "+d.reference,"✝️ *"+d.reference+"*\n"+d.text.trim(),"https://bible-api.com")});
 chidex({cmd:"ip",type:"utilities"},async m=>{const d=await getJson("http://ip-api.com/json/"+encodeURIComponent(m.args));await m.send("🌐 "+d.query+"\n"+d.city+", "+d.country+"\nISP: "+d.isp)});
 chidex({cmd:"tinyurl",type:"utilities"},async m=>{const r=await fetch("https://tinyurl.com/api-create.php?url="+encodeURIComponent(m.args));await m.send("🔗 "+await r.text())});
 chidex({cmd:"readmore",type:"utilities"},async m=>{const[a,b]=m.args.split("|");await m.send((a||"")+"\u200e".repeat(4001)+(b||""))});
@@ -399,7 +439,7 @@ chidex({cmd:"restart",type:"config",owner:true},async m=>{await m.send("♻️ R
 try{
  const pdir=path.join(__dirname,"plugins");
  if(fs.existsSync(pdir))for(const f of fs.readdirSync(pdir).filter(x=>x.endsWith(".js"))){
-  try{require(path.join(pdir,f))(chidex,{num,pick,getJson,target,downloadMedia,askAI,aiText});console.log("Plugin loaded:",f)}
+  try{require(path.join(pdir,f))(chidex,{num,pick,getJson,target,downloadMedia,askAI,aiText,uiPoll});console.log("Plugin loaded:",f)}
   catch(e){console.log("Plugin error:",f,e.message)}}
 }catch(e){console.log(e)}
 const botSent=new Set(fs.existsSync("bot-sent.json")?JSON.parse(fs.readFileSync("bot-sent.json","utf8")):[]);
@@ -437,6 +477,22 @@ async function startBot(){
   const chat=msg.key.remoteJid;if(!chat||chat==="status@broadcast")return;
   if(msg.message.pollUpdateMessage){const pu=msg.message.pollUpdateMessage;await handleModeVote(sock,pu.pollCreationMessageKey?.id,[{pollUpdateMessageKey:msg.key,vote:pu.vote,senderTimestampMs:Number(msg.messageTimestamp||0)*1000}]);return}
   const sender=msg.key.participantAlt||msg.key.remoteJidAlt||msg.key.participant||chat;
+  if(String(VARS.autoblock||"off").toLowerCase()==="on"&&!chat.endsWith("@g.us")&&!msg.key.fromMe&&num(sender)!==num(CONFIG.OWNER_NUMBER)&&![sender,msg.key.remoteJid,msg.key.remoteJidAlt].some(x=>x&&SUDO.includes(num(x)))){
+   const target=msg.key.remoteJidAlt||chat,senderNumber=num(sender),ownerChat=num(CONFIG.OWNER_NUMBER)+"@s.whatsapp.net";
+   global.__dmGuard=global.__dmGuard||new Set();global.__reportCounts=global.__reportCounts||{};
+   if(!global.__dmGuard.has(target)){global.__dmGuard.add(target);
+    const preview=(msg.message.conversation||msg.message.extendedTextMessage?.text||msg.message.imageMessage?.caption||msg.message.videoMessage?.caption||"[media]").slice(0,120);
+    uiPoll(sock,ownerChat,undefined,"🚨 Stranger DM: "+senderNumber+"\n💬 "+preview+"\n📊 Total Reports: "+(global.__reportCounts[senderNumber]||0)+"\n\nWetin make I do?",["Ignore","Block only","Report x1 + Block","Report x3 + Block","Report x5 + Block","Report x10 + Block"],async c=>{
+     global.__dmGuard.delete(target);
+     if(c==="Ignore")return sock.sendMessage(ownerChat,{text:"👍 Ignored "+senderNumber});
+     const times=parseInt((c.match(/x(\d+)/)||[])[1]||"0");
+     let done=0;
+     for(let i=0;i<times;i++){try{await sock.query({tag:"iq",attrs:{to:"s.whatsapp.net",type:"set",xmlns:"spam"},content:[{tag:"spam_list",attrs:{reportee:chat,spam_flow:"account_info_report",is_known_chat:"false"}}]});done++}catch(e){global.__lastReportErr=e.message;console.log("Report err",e.message);break}await new Promise(r=>setTimeout(r,800))}
+     global.__reportCounts[senderNumber]=(global.__reportCounts[senderNumber]||0)+done;
+     await sock.updateBlockStatus(target,"block").catch(e=>console.log("Autoblock err",e.message));
+     await sock.sendMessage(ownerChat,{text:"🚫 Blocked "+senderNumber+(times?"\n📨 Reported "+done+"/"+times+" time(s)\n📊 Total Reports: "+global.__reportCounts[senderNumber]+(done<times?"\n⚠️ Error: "+(global.__lastReportErr||"unknown"):""):"")});
+    }).catch(e=>{global.__dmGuard.delete(target);console.log("DM guard poll err",e.message)})}
+   return}
   if(global.__autoVV)global.__autoVV(sock,msg,chat,sender).catch(e=>console.log("AutoVV err",e.message));
   const _b=msg.message.conversation||msg.message.extendedTextMessage?.text||msg.message.imageMessage?.caption||msg.message.videoMessage?.caption||"";if(global.__chatbot)global.__chatbot(sock,msg,chat,sender,_b).catch(e=>console.log("Chatbot err",e.message));if(global.__groupGuard)global.__groupGuard(sock,msg,chat,sender,_b).catch(e=>console.log("Guard err",e.message));
   const body=msg.message.conversation||msg.message.extendedTextMessage?.text||msg.message.imageMessage?.caption||msg.message.videoMessage?.caption||"";
@@ -445,11 +501,14 @@ async function startBot(){
   const m={sock,msg,chat,sender,body,isOwner,pushName:msg.pushName||"User",isGroup:chat.endsWith("@g.us"),args:"",
    send:t=>sock.sendMessage(chat,{text:String(t)},{quoted:msg}),
    reply:t=>sock.sendMessage(chat,{text:String(t)},{quoted:msg}),
-   react:e=>sock.sendMessage(chat,{react:{text:e,key:msg.key}})};
+   react:e=>sock.sendMessage(chat,{react:{text:e,key:msg.key}}),
+   poll:(title,options,action,ownerOnly=true)=>uiPoll(sock,chat,msg,title,options,action,ownerOnly),
+   card:async(title,body,url,thumb)=>{console.log("CARD start",title);const tb=await __thumb(thumb);console.log("CARD thumb",tb?tb.length:0);try{return await sock.sendMessage(chat,{text:body,contextInfo:{externalAdReply:{title,body:"CHIDEX • tap to open",mediaType:1,renderLargerThumbnail:true,showAdAttribution:false,sourceUrl:url||"https://github.com/chidex009/Chidex_botv2",thumbnail:tb}}},{quoted:msg}).then(r=>{console.log("CARD sent");return r})}catch(e){console.log("CARD ERR",e.message);return sock.sendMessage(chat,{text:body},{quoted:msg})}},
+   progress:async t=>{const sent=await sock.sendMessage(chat,{text:t},{quoted:msg});return{key:sent.key,edit:x=>sock.sendMessage(chat,{text:x,edit:sent.key}).catch(()=>sock.sendMessage(chat,{text:x},{quoted:msg}))}}};
   if(botSent.has(msg.key.id))return;msgStore.set(msg.key.id,{chat,sender,body});
   if(msgStore.size>500)msgStore.delete(msgStore.keys().next().value);
   if(REACTSTICKER.on&&(msg.key.fromMe||num(sender)===num(CONFIG.OWNER_NUMBER))&&!/^[+.!/]/.test(body.trim())&&!/^merlin\b/i.test(body.trim())&&fs.existsSync("react.webp"))await sock.sendMessage(chat,{sticker:fs.readFileSync("react.webp"),association:{type:"STICKER_ANNOTATION",parent:msg.key}}).catch(async e=>{console.log("STICKERREACT ERR",e.message);await sock.sendMessage(chat,{sticker:fs.readFileSync("react.webp")}).catch(()=>{})});
-  const q0=quotedInfo(msg);const botIds=[CONFIG.BOT_NUMBER,sock.user?.id,sock.user?.lid].map(num);const replyMerlin=q0&&botSent.has(q0.id)&&!/^[+.!/]/.test(body.trim());if(isOwner&&(/^merlin\b/i.test(body.trim())||replyMerlin)){
+  const q0=quotedInfo(msg);const botIds=[CONFIG.BOT_NUMBER,sock.user?.id,sock.user?.lid].map(num);const replyMerlin=String(VARS.merlinreply||"on").toLowerCase()!=="off"&&q0&&botSent.has(q0.id)&&!/^[+.!/]/.test(body.trim());if(isOwner&&(/^merlin\b/i.test(body.trim())||replyMerlin)){
    let prompt=body.trim().replace(/^merlin[\s,:-]*/i,"").trim();
    const q=quotedInfo(msg);
    if(!prompt&&!q)return m.send("Yes boss? Ask me anything. 🧙");
@@ -480,6 +539,9 @@ const rawBody=body.trim();const usedPrefix=prefixes().sort((a,b)=>b.length-a.len
    if(command.group&&!m.isGroup)return m.send("👥 Group only.");
    if(command.admin&&m.isGroup&&!isOwner){const meta=await sock.groupMetadata(chat),me=meta.participants.find(p=>num(p.id)===num(sender));if(!me?.admin)return m.send("⛔ Admin only.")}
    if(match[1].toLowerCase()!=="ping")await m.react(CONFIG.REACT).catch(()=>{});
+   const TOGGLES={merlinreply:"🧙 MerlinReply",autoblock:"🚫 AutoBlock",antidelete:"🗑️ AntiDelete",autovv:"👁️ AutoVV",chatbot:"🤖 Chatbot",stickerreact:"🎭 StickerReact"};
+   const tn=match[1].toLowerCase();
+   if(TOGGLES[tn]&&!m.args)return m.poll(TOGGLES[tn]+" — choose:",["ON","OFF"],async c=>{m.args=c.toLowerCase();await command.handler(m,m.args)},!!command.owner);
    await command.handler(m,m.args);
   }catch(e){console.error(e);await m.send("❌ Error: "+(e.message||e))}})}
 startBot().catch(console.error);chidex({cmd:"vo|viewonce",type:"utilities"},async m=>{const q=quotedMsg(m);const inner=q?.message?.viewOnceMessageV2?.message||q?.message?.viewOnceMessage?.message||q?.message;const isImg=!!inner?.imageMessage,isVid=!!inner?.videoMessage;if(!q||(!isImg&&!isVid))return m.send("Reply an image/video with *+vo*");const b=await downloadMediaMessage({...q,message:inner},"buffer",{}).catch(()=>null);if(!b)return m.send("❌ Could not download media.");await m.sock.sendMessage(m.chat,isImg?{image:b,viewOnce:true,caption:m.args||""}:{video:b,viewOnce:true,caption:m.args||""},{quoted:m.msg})});
