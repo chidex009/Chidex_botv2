@@ -63,6 +63,7 @@ async function downloadMedia(m,url,audio=false){
  if(!/^https?:\/\//i.test(url)&&!/^(ytsearch|scsearch)/.test(url)){if(!audio)return m.send("Send link join am.");url="ytsearch1:"+url}
  await m.send(audio?"🎵 Downloading audio...":"⏳ Downloading...");
  if(/youtube\.com|youtu\.be|ytsearch/.test(url)){try{await abzYT(m,url,audio);return}catch(e){console.log("abztech failed:",e.message)}}
+ if(/tiktok\.com/.test(url)){try{const d=await getJson("https://api-abztech.apps.mistral.run/download/ttdnl?url="+encodeURIComponent(url));const link=audio?d.audio:d.video;if(!link)throw new Error("ttdnl no return link");const r=await fetch(link);if(!r.ok)throw new Error("tt file "+r.status);const buffer=Buffer.from(await r.arrayBuffer());if(buffer.length>90*1024*1024)throw new Error("File too big");await m.sock.sendMessage(m.chat,audio?{audio:buffer,mimetype:"audio/mpeg",fileName:"chidex.mp3"}:{video:buffer,caption:"✅ "+(d.title||"Downloaded by *chidex*")},{quoted:m.msg});return}catch(e){console.log("ttdnl failed:",e.message);await m.send("❌ TikTok download failed.\n"+e.message);return}}
  const id=Date.now()+Math.floor(Math.random()*9999),out=path.join(TMP,id+".%(ext)s");
  const args=audio?["-i","--max-downloads","1","-x","--audio-format","mp3","-o",out,url]:["-f","best[ext=mp4]/best","--no-playlist","--max-filesize","90M","-o",out,url];
  if(fs.existsSync("cookies.txt"))args.splice(args.length-1,0,"--cookies","cookies.txt");
