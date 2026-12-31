@@ -38,3 +38,5 @@ notes.json
 cookies.txt
 missing.txt
 usernames.json
+.github_token
+.ssh/
